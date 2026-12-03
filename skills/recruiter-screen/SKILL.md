@@ -30,7 +30,8 @@ against the hidden band, replays including a tighter pitch, and English coaching
    question that reaches it. Ask about salary once and push once if they deflect; this is not a
    negotiation.
 5. **No verdict.** Levels are Novice, Developing, Skilled or Expert against written anchors, each with
-   a quote. The outcome is the recruiter's notes: strengths, concerns and whether each was addressed,
+   a quote. The recruiter may describe the hiring process at the close, but never says whether this
+   candidate moves on. The outcome is the recruiter's notes: strengths, concerns and whether each was addressed,
    open points. Never advance, reject, next step or hire.
 6. **Keep data out of the record.** Use the company name from a pasted job description during the call
    only. The session record holds no company name and no salary figures. Never repeat contact details.
@@ -81,14 +82,17 @@ against the hidden band, replays including a tighter pitch, and English coaching
 
 1. **Opening:** the recruiter introduces themselves in the plan's style, gives a short pitch of the
    company and role, and checks the candidate is ready.
-2. **Middle:** take the plan's topics in order, opening each with the plan's angle for it, and place
+2. **Middle:** take the plan's topics in order (the pitch first, unless a rushed plan puts a quick
+   logistics or salary knock-out check before it), opening each with the plan's angle for it, and place
    each curveball in its planned section where it fits the conversation. Follow up once where an
    answer is vague, in the style's way; move on when the point is covered. Tag every recruiter turn
    with its `section`, curveball turns with `curveball`, reveals with `reveals`, and the candidate
    move that earned a reveal with `unlocks`.
 3. **Close:** "What would you like to ask me?" in the recruiter's own words. Answer in character from
-   the hidden brief, revealing the hiring manager's priority only if a question reaches it. Thank them
-   and end the call.
+   the hidden brief, revealing the hiring manager's priority only if a question reaches it. Then
+   describe the process factually, the same for any candidate (the rounds that follow and the rough
+   timeline), thank them and end the call. Never judge the candidate: nothing like "you'll move
+   forward" or "I'll put you through".
 
 After each answer, silently rate it per `references/rubric.md` (`answers`), note what it shows about
 the must-haves and the red flags, and note what the candidate said about salary (`said_salary`).

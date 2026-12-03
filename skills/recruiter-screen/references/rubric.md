@@ -55,8 +55,9 @@ the debrief:
 ## The call's shape
 
 The recruiter opens with their own introduction and a short pitch of the company and role, and the
-call ends with the candidate's questions to the recruiter. Everything in between (pitch, motivation,
-fit, logistics, salary) comes in the order the plan sets, with the plan's curveballs placed where they
+call ends with the candidate's questions to the recruiter. The pitch comes first; motivation, fit,
+logistics and salary follow in the order the plan sets (a rushed recruiter may run logistics or salary
+as a quick knock-out check before the pitch), with the plan's curveballs placed where they
 fit. Budget: about 15 to 20 minutes, at most 20 recruiter turns.
 
 ## Recruiter's notes (the debrief's outcome)

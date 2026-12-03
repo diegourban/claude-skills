@@ -77,12 +77,12 @@ def plan(asked=(), english=False, seed=None, exclude=()):
     rng.shuffle(pool)
     pool.sort(key=lambda c: (c != "english", f"curveball:{c}" in asked))  # english first if asked for, then unseen
     curveballs, used = [], set()
-    for c in pool:  # two curveballs, in different sections where possible
+    while pool and len(curveballs) < 2:  # two curveballs, in different sections where possible
+        c = next((x for x in pool if set(cbs[x]["sections"]) - used), pool[0])
+        pool.remove(c)
         options = [x for x in cbs[c]["sections"] if x not in used] or cbs[c]["sections"]
         curveballs.append({"id": c, "angle": cbs[c]["angle"], "section": rng.choice(options)})
         used.add(curveballs[-1]["section"])
-        if len(curveballs) == 2:
-            break
     styles = sorted(pools["styles"])
     style = rng.choice([x for x in styles if f"style:{x}" not in asked] or styles)
     # The pitch comes first; the rest in any order. A rushed recruiter may run a knock-out check
@@ -423,13 +423,13 @@ def selftest():
     assert len({tuple(p["order"]) for p in plans}) == 3
     for p in plans:
         assert p["order"][0] == "opening" and p["order"][-1] == "questions" and sorted(p["order"][1:-1]) == sorted(MIDDLE)
+        assert len(p["curveballs"]) == 2 and all(c["id"] != "english" for c in p["curveballs"])
     for n in range(200):
         p = plan(seed=n)
         first = p["order"][1]
         assert first == "pitch" or (p["style"] == "rushed" and first in ("logistics", "salary")
                                     and p["order"][2] == "pitch"), (n, p["style"], p["order"])
     assert any(plan(seed=n)["order"][1] != "pitch" for n in range(200))  # the knock-out happens sometimes
-        assert len(p["curveballs"]) == 2 and all(c["id"] != "english" for c in p["curveballs"])
     assert "english" in [c["id"] for c in plan(english=True, seed=4)["curveballs"]]
     avoid = plan(asked=[f"curveball:{c}" for c in ("gap", "short-tenures", "long-tenure", "overqualified")], seed=5)
     assert not {c["id"] for c in avoid["curveballs"]} & {"gap", "short-tenures", "long-tenure", "overqualified"}
@@ -482,7 +482,7 @@ def selftest():
     # Fixes from the dry run.
     assert all(c["section"] in json.loads(POOLS.read_text())["curveballs"][c["id"]]["sections"]
                for n in range(40) for c in plan(seed=n)["curveballs"])
-    assert sum(len({c["section"] for c in plan(seed=n)["curveballs"]}) == 2 for n in range(40)) >= 36
+    assert all(len({c["section"] for c in plan(seed=n)["curveballs"]}) == 2 for n in range(200))
     assert "gap" not in [c["id"] for c in plan(seed=1, exclude=["gap"])["curveballs"]]
     dmg = score(dict(s, answers=s["answers"] + [{"key": "motivation", "level": "N", "flag": "damaging"}]))
     assert dmg["levels"]["motivation"] == "D"
