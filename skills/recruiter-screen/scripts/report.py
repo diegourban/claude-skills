@@ -6,7 +6,7 @@ rule in references/rubric.md: the session plan, levels, pitch timing, the salary
 picks, radar points, filler counts, the session record, transcript checks, and the report.
 
 Usage:
-  report.py plan [--asked tag1,tag2] [--english] [--seed N]   # style, order, curveballs, angles
+  report.py plan [--asked "tag1, tag2"] [--exclude id1,id2] [--english] [--seed N]  # style, order, curveballs
   report.py score session.json
   report.py check session.json
   report.py build session.json -o out.html
@@ -63,7 +63,7 @@ def slug(text):
 
 # ---------- plan ----------
 
-def plan(asked=(), english=False, seed=None):
+def plan(asked=(), english=False, seed=None, exclude=()):
     if seed is None:
         seed = random.SystemRandom().randrange(1_000_000)
     rng = random.Random(seed)
@@ -71,21 +71,26 @@ def plan(asked=(), english=False, seed=None):
     asked = set(asked)
     middle = list(MIDDLE)
     rng.shuffle(middle)
-    pool = [c for c in pools["curveballs"] if c != "english" or english]
+    cbs = pools["curveballs"]
+    pool = [c for c in cbs if (c != "english" or english) and c not in exclude]
     rng.shuffle(pool)
-    pool.sort(key=lambda c: f"curveball:{c}" in asked)  # unseen first
-    curveballs = pool[:2] if english else pool[:2]
-    if english and "english" not in curveballs:
-        curveballs = ["english", curveballs[0]]
+    pool.sort(key=lambda c: (c != "english", f"curveball:{c}" in asked))  # english first if asked for, then unseen
+    curveballs, used = [], set()
+    for c in pool:  # two curveballs, in different sections where possible
+        options = [x for x in cbs[c]["sections"] if x not in used] or cbs[c]["sections"]
+        curveballs.append({"id": c, "angle": cbs[c]["angle"], "section": rng.choice(options)})
+        used.add(curveballs[-1]["section"])
+        if len(curveballs) == 2:
+            break
     styles = sorted(pools["styles"])
     style = rng.choice([x for x in styles if f"style:{x}" not in asked] or styles)
     return {
         "seed": seed, "style": style, "style_note": pools["styles"][style],
         "recruiter_name": rng.choice(pools["recruiter_names"]),
         "order": ["opening"] + middle + ["questions"],
-        "curveballs": [{"id": c, "angle": pools["curveballs"][c], "section": rng.choice(MIDDLE)} for c in curveballs],
+        "curveballs": curveballs,
         "angles": {k: rng.choice(v) for k, v in pools["question_angles"].items()},
-        "planned_tags": [f"style:{style}"] + [f"curveball:{c}" for c in curveballs],
+        "planned_tags": [f"style:{style}"] + [f"curveball:{c['id']}" for c in curveballs],
     }
 
 
@@ -101,6 +106,8 @@ def assign(answers):
     effs = [effective(a) for a in answers]
     best = max(range(len(effs)), key=lambda i: idx(effs[i]))
     level = effs[best]
+    if any(a.get("flag") == "damaging" for a in answers):  # a damaging answer is not erased by a later good one
+        level = min(level, "D", key=idx)
     topic = answers[best].get("topic")
     if topic is not None:
         for a, e in zip(answers[best + 1:], effs[best + 1:]):
@@ -135,7 +142,8 @@ def score(s):
 
     # Pitch timing from the candidate's first answer in the pitch section.
     turns = s.get("transcript", [])
-    pitch_turn = next((t for t in turns if t.get("speaker") == "candidate" and t.get("section") == "pitch"), None)
+    pitch_turns = [t for t in turns if t.get("speaker") == "candidate" and t.get("section") == "pitch"]
+    pitch_turn = max(pitch_turns, key=lambda t: len(t["text"].split())) if pitch_turns else None
     words = len(pitch_turn["text"].split()) if pitch_turn else 0
     secs = round(words / WPM * 60) if words else None
     if secs is None:
@@ -151,6 +159,9 @@ def score(s):
     cur = h.get("currency", "EUR")
     said = s.get("said_salary", {"kind": "none"})
     kind = said.get("kind", "none")
+    need = {"number": ["value"], "range": ["low", "high"], "position": ["where"], "deflected": [], "none": []}
+    if kind not in need or any(said.get(f) is None for f in need[kind]):
+        raise SystemExit(f"said_salary: kind must be one of {sorted(need)} with fields {need.get(kind, '?')}")
     band_txt = f"their band was {money(lo, cur)} to {money(hi, cur)}" if lo is not None else "no band recorded"
     shared = any(t.get("reveals") == "band" for t in turns)
     if kind in ("number", "range"):
@@ -166,6 +177,8 @@ def score(s):
         else:
             pos = "in the upper half of their band"
         salary_line = f"You said {named}: {pos}; {band_txt}."
+    elif kind == "position":
+        salary_line = f"You positioned yourself {said['where']} rather than naming a figure; {band_txt}."
     elif kind == "deflected":
         salary_line = f"You did not name a figure; {band_txt}."
     else:
@@ -219,7 +232,12 @@ def record(s, out):
 
 def money_forms(v):
     k = v / 1000
-    return {f"{v:,.0f}", f"{v:.0f}", f"{k:g}k", f"{k:g} thousand"}
+    return {f"{v:,.0f}", f"{v:,.0f}".replace(",", "."), f"{v:.0f}", f"{k:g}k", f"{k:g} k", f"{k:g} thousand"}
+
+
+def said_figures(s):
+    ss = s.get("said_salary", {})
+    return {v for v in (ss.get("value"), ss.get("low"), ss.get("high")) if isinstance(v, (int, float))}
 
 
 def check(s):
@@ -232,14 +250,15 @@ def check(s):
     rec = [t for t in turns if t.get("speaker") == "recruiter"]
     if rec and rec[0].get("section") != "opening":
         fails.append("the call must open with the recruiter's introduction and role pitch")
-    if rec and rec[-1].get("section") not in ("questions", "close"):
+    if rec and rec[-1].get("section") != "questions":
         fails.append("the call must end with the candidate's questions to the recruiter")
     if turns and not any(t.get("section") == "questions" for t in turns):
         fails.append("no questions section: the candidate never got to ask theirs")
     if len(rec) > 20:
         fails.append(f"{len(rec)} recruiter turns; the budget is 20")
     lo, hi = s.get("hidden", {}).get("band", [None, None])
-    band_forms = (money_forms(lo) | money_forms(hi)) if lo is not None else set()
+    # Edges the candidate already said aloud are theirs to hear back, not a leak.
+    band_forms = set().union(*(money_forms(v) for v in (lo, hi) if v is not None and v not in said_figures(s)))
     unlocked = set()
     for n, t in enumerate(turns, 1):
         sp, text = t.get("speaker"), t.get("text", "")
@@ -256,7 +275,7 @@ def check(s):
             fails.append(f"turn {n}: more than one question in a turn")
         if PRAISE.search(text) or VERDICT_WORDS.search(text):
             fails.append(f"turn {n}: praise, feedback or a verdict in character")
-        if "band" not in unlocked and any(re.search(r"(?<![\d,.])" + re.escape(f) + r"(?!\d|[,.]\d)", text)
+        if "band" not in unlocked and any(re.search(r"(?<![\d,.])" + re.escape(f) + r"(?!\d|[,.]\d)", text, re.I)
                                           for f in band_forms):
             fails.append(f"turn {n}: the recruiter states the band before the candidate earned it")
         for key in ("band", "hm_priority"):
@@ -279,6 +298,17 @@ def check(s):
         fails.append("summary: the spoken summary is not recorded")
     elif VERDICT_WORDS.search(summary):
         fails.append("summary: carries a verdict")
+    elif not out["flat"]:
+        for slot in ("strongest", "weakest"):
+            names = {out[slot], LABELS[out[slot]].lower(), RADAR_LABELS[out[slot]].lower()}
+            if not any(n in summary.lower() for n in names):
+                fails.append(f"summary: must name the {slot} area from score ({LABELS[out[slot]]}); run score first")
+    leaks = {f.lower() for v in said_figures(s) | set(s.get("hidden", {}).get("band", [])) if v for f in money_forms(v)}
+    company = s.get("hidden", {}).get("company", "")
+    for item in s.get("focus", []) + s.get("asked", []):
+        low = item.lower()
+        if any(re.search(r"(?<![\d,.])" + re.escape(f) + r"(?!\d|[,.]\d)", low) for f in leaks) or (company and company.lower() in low):
+            fails.append(f"record: {item!r} carries a figure or the company name")
     notes = s.get("notes", {})
     for line in notes.get("strengths", []) + [c.get("concern", "") for c in notes.get("concerns", [])] + notes.get("open", []):
         if VERDICT_WORDS.search(line):
@@ -302,6 +332,10 @@ def check(s):
     reps = s.get("replays", [])
     if not 2 <= len(reps) <= 3 or not any(r.get("section") == "pitch" for r in reps):
         fails.append("replays: two or three, one of them the pitch")
+    for rp in reps:
+        if rp.get("section") == "pitch" and not 180 <= len(rp.get("stronger", "").split()) <= 300:
+            fails.append(f"replays: the pitch replay has {len(rp.get('stronger', '').split())} words; "
+                         f"write 180 to 300 (about 75 to 130 seconds spoken)")
     if len(s.get("focus", [])) != 3:
         fails.append(f"focus: expected 3 items, got {len(s.get('focus', []))}")
     if turns and not s.get("asked"):
@@ -403,7 +437,7 @@ def selftest():
               {"speaker": "recruiter", "section": "questions", "text": "Someone who can lead the migration.", "reveals": "hm_priority"}]
     s = {
         "date": "2026-12-03", "has_jd": True, "role": "Senior backend engineer", "plan": p,
-        "setup": "Recruiter call ready: about 15 to 20 minutes.", "summary": "Strongest: fit. Weakest: salary handling. Type report.",
+        "setup": "Recruiter call ready: about 15 to 20 minutes.", "summary": "Strongest: your questions. Weakest: pitch, about two minutes fifty. Type report.",
         "hidden": {"band": [70000, 85000], "currency": "EUR", "must_haves": ["Kafka", "on-call"], "hm_priority": "lead the migration"},
         "rapport": "S",
         "answers": [{"key": "pitch", "level": "D"}, {"key": "fit", "level": "S", "also": "motivation"},
@@ -415,7 +449,7 @@ def selftest():
                        else ("word word word" if k in ("pitch", "rapport") else "what does the hiring manager need most"),
                       "why": "w", "next": "n"} for k in AXES},
         "feedback_lines": {"landed": "Your question found the real need.", "work_on": "Cut the pitch to two minutes."},
-        "replays": [{"section": "pitch", "moment": "pitch", "said": "a", "stronger": "b"}, {"section": "salary", "moment": "m", "said": "c", "stronger": "d"}],
+        "replays": [{"section": "pitch", "moment": "pitch", "said": "a", "stronger": " ".join(["fact"] * 220)}, {"section": "salary", "moment": "m", "said": "c", "stronger": "d"}],
         "focus": ["pitch: two minutes", "salary: ask the band first", "fit: name the on-call gap"],
         "asked": p["planned_tags"], "transcript": turns,
     }
@@ -428,6 +462,29 @@ def selftest():
     assert o["must_haves"]["covered"] == ["Kafka"] and o["hm_priority_found"] and o["fillers"] == {"basically": 3}
     assert "78" not in o["record"] and "70" not in o["record"] and "must-haves: 1/2" in o["record"]
     assert check(s) == [], check(s)
+    # Fixes from the dry run.
+    assert all(c["section"] in json.loads(POOLS.read_text())["curveballs"][c["id"]]["sections"]
+               for n in range(40) for c in plan(seed=n)["curveballs"])
+    assert sum(len({c["section"] for c in plan(seed=n)["curveballs"]}) == 2 for n in range(40)) >= 36
+    assert "gap" not in [c["id"] for c in plan(seed=1, exclude=["gap"])["curveballs"]]
+    dmg = score(dict(s, answers=s["answers"] + [{"key": "motivation", "level": "N", "flag": "damaging"}]))
+    assert dmg["levels"]["motivation"] == "D"
+    echo = dict(s, said_salary={"kind": "number", "value": 85000}, transcript=[turns[0], {"speaker": "recruiter", "section": order[0], "text": "Got it, 85k noted. Notice period?"}] + turns[1:])
+    assert not any("band before" in f for f in check(echo))
+    for leak in ("Our range goes up to 85K.", "We go to €85.000 max."):
+        t2 = dict(s, transcript=[turns[0], {"speaker": "recruiter", "section": order[0], "text": leak}] + turns[1:])
+        assert any("band before" in f for f in check(t2)), leak
+    assert any("carries a figure" in f for f in check(dict(s, focus=["salary: you said 78k", "a", "b"])))
+    assert any("company name" in f for f in check(dict(s, hidden=dict(s["hidden"], company="Harbourline"),
+                                                         focus=["fit: Harbourline wants Kafka", "a", "b"])))
+    assert any("run score first" in f for f in check(dict(s, summary="Strongest: fit. Weakest: logistics.")))
+    assert any("pitch replay" in f for f in check(dict(s, replays=[{"section": "pitch", "stronger": "short"}, s["replays"][1]])))
+    try:
+        score(dict(s, said_salary={"kind": "number"}))
+        raise AssertionError("said_salary without a value must fail")
+    except SystemExit:
+        pass
+    assert "positioned yourself in the upper half" in score(dict(s, said_salary={"kind": "position", "where": "in the upper half"}))["salary_line"]
     early = dict(s, transcript=[turns[0], {"speaker": "recruiter", "section": order[0], "text": "Our band tops out at 85k. Expectations?"}] + turns[1:])
     assert any("band before" in f for f in check(early))
     bad = dict(s, summary="You will advance to the next round.", transcript=[
@@ -457,8 +514,9 @@ def main(argv):
         seed = argv[argv.index("--seed") + 1] if "--seed" in argv else None
         if seed is not None and not seed.isdigit():
             raise SystemExit("--seed takes a non-negative integer")
-        asked = argv[argv.index("--asked") + 1].split(",") if "--asked" in argv else []
-        print(json.dumps(plan(asked, "--english" in argv, int(seed) if seed else None), indent=2))
+        def tags(name):
+            return [t.strip() for t in argv[argv.index(name) + 1].split(",") if t.strip()] if name in argv else []
+        print(json.dumps(plan(tags("--asked"), "--english" in argv, int(seed) if seed else None, tags("--exclude")), indent=2))
         return 0
     s = json.loads(Path(argv[2]).read_text())
     if argv[1] == "score":

@@ -26,15 +26,15 @@ cases.
 | motivation | Negative about the current employer, or "for the money" | Plausible but generic ("new challenges") | Specific pull toward this role and company, honest about the push | Ties their own direction to the company's situation in a way the recruiter can repeat |
 | fit | Claims without examples | Examples, but not mapped to the role | Maps each must-have to a concrete example with an outcome | Also names the gap honestly and how they would close it |
 | logistics | Vague or evasive | Clear on some points, unsure on others | Clear, consistent, honest on every point asked | Also raises constraints the recruiter needs before being asked |
-| salary | Names a low or round figure at once, or refuses rudely | Deflects once, then names a figure without context | Asks about the band or gives a researched range anchored on the role, keeps it open | Learns the band first and positions within it without closing the door |
+| salary | Names a figure at once without asking anything, or refuses rudely | Deflects once, then names a figure without context | Asks about the band or gives a researched range anchored on the role, keeps it open | Learns the band first and positions within it without closing the door |
 | questions | None, or only about holidays | Generic questions ("what's the culture like") | Specific questions about the role, team and process | Questions that uncover what the hiring manager really needs |
 | rapport | Hard to follow, monologues, or curt | Friendly but rambling | Warm, concise, listens and builds on what the recruiter says | Adapts to the recruiter's style, summarises, keeps the call easy |
 
 ## Rating an answer
 
 Rate every answer by the level its content demonstrates. An answer can rate more than one axis
-(`also`). A clear untruth or a red flag the candidate creates (badmouthing, a contradiction) rates
-that answer Novice. An axis's level is the highest level its answers demonstrated, lowered by one if a
+(`also`); a band question asked during the closing questions also rates salary. A clear untruth or a red flag the candidate creates (badmouthing, a contradiction) rates
+that answer Novice and caps its axis at Developing, however well later answers go. An axis's level is the highest level its answers demonstrated, lowered by one if a
 later answer on the same point was weaker. Never shown is `n/o`; every axis except rapport should be
 probed.
 

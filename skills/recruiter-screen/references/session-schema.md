@@ -41,12 +41,14 @@ Fields:
   `salary`, `questions` (never `rapport`, rated once in `rapport`); `also` adds axes; `level` is `N`,
   `D`, `S` or `E`; `flag: damaging` for badmouthing, a contradiction or an untruth; `topic` groups
   answers for the "later weaker answer on the same point" rule.
-- `said_salary`: `kind` is `number` (with `value`), `range` (with `low`, `high`), `deflected` or
-  `none`, in the band's currency.
+- `said_salary`: `kind` is `number` (with `value`), `range` (with `low`, `high`), `position` (with
+  `where`, e.g. "in the upper half of your band"), `deflected` or `none`, in the band's currency.
+- `hidden.company`: the company name, used only so `check` keeps it out of the record.
 - `must_haves_covered`: the must-haves the candidate backed with a concrete example.
 - `transcript`: every turn, with `section` (`opening`, `pitch`, `motivation`, `fit`, `logistics`,
   `salary`, `questions`); recruiter turns carry `curveball`, `reveals` (`band` or `hm_priority`);
-  candidate turns carry `unlocks` when the move earned that reveal. The candidate's first answer in
+  candidate turns carry `unlocks` when the move earned that reveal. The longest candidate turn in
   `pitch` is the pitch the script times.
-- `replays`: two or three, each with `section`; one has `section: pitch`.
+- `replays`: two or three, each with `section`; one has `section: pitch`, whose `stronger` is 180 to
+  300 words.
 - Never put contact details in any field. The record never carries the company name or figures.

@@ -5,25 +5,110 @@
     "rushed": "back-to-back calls, short questions, cuts long answers off politely, wants crisp facts",
     "sceptical": "polite but probing, asks for evidence behind claims, comes back to anything vague"
   },
-  "recruiter_names": ["Anna Meyer", "Lucas Martin", "Sofia Rossi", "Jonas Berg", "Emma de Vries", "Noah Silva",
-                      "Mia Kowalczyk", "Liam O'Connor", "Zoe Laurent", "Elias Nyberg"],
+  "recruiter_names": [
+    "Anna Meyer",
+    "Lucas Martin",
+    "Sofia Rossi",
+    "Jonas Berg",
+    "Emma de Vries",
+    "Noah Silva",
+    "Mia Kowalczyk",
+    "Liam O'Connor",
+    "Zoe Laurent",
+    "Elias Nyberg"
+  ],
   "curveballs": {
-    "gap": "a gap of several months somewhere on the CV, or the most recent one",
-    "short-tenures": "two or more short stays, asked as a pattern",
-    "long-tenure": "a long stay at the current employer, asked as why leave now",
-    "overqualified": "whether the role is a step down for them and they will get bored",
-    "missing-must-have": "one of the role's must-haves that the CV does not show",
-    "office-days": "the role needs more office days than they might expect",
-    "fast-start": "the team needs someone to start much sooner than a normal notice period",
-    "relocation": "the role's location or right-to-work situation does not match theirs",
-    "counter-offer": "what they would do if their current employer made a counter-offer",
-    "english": "how comfortable they are working in English all day (only when the user opted in)"
+    "gap": {
+      "angle": "a gap of several months somewhere on the CV, or the most recent one",
+      "sections": [
+        "pitch",
+        "motivation"
+      ]
+    },
+    "short-tenures": {
+      "angle": "two or more short stays, asked as a pattern",
+      "sections": [
+        "pitch",
+        "motivation"
+      ]
+    },
+    "long-tenure": {
+      "angle": "a long stay at the current employer, asked as why leave now",
+      "sections": [
+        "motivation"
+      ]
+    },
+    "overqualified": {
+      "angle": "whether the role is a step down for them and they will get bored",
+      "sections": [
+        "fit",
+        "motivation"
+      ]
+    },
+    "missing-must-have": {
+      "angle": "one of the role's must-haves that the CV does not show",
+      "sections": [
+        "fit"
+      ]
+    },
+    "office-days": {
+      "angle": "the role needs more office days than they might expect",
+      "sections": [
+        "logistics"
+      ]
+    },
+    "fast-start": {
+      "angle": "the team needs someone to start much sooner than a normal notice period",
+      "sections": [
+        "logistics"
+      ]
+    },
+    "relocation": {
+      "angle": "the role's location or right-to-work situation does not match theirs",
+      "sections": [
+        "logistics"
+      ]
+    },
+    "counter-offer": {
+      "angle": "what they would do if their current employer made a counter-offer",
+      "sections": [
+        "motivation",
+        "salary"
+      ]
+    },
+    "english": {
+      "angle": "how comfortable they are working in English all day (only when the user opted in)",
+      "sections": [
+        "fit",
+        "logistics"
+      ]
+    }
   },
   "question_angles": {
-    "pitch": ["a walk through their background", "the short version of their career", "what they do day to day now"],
-    "motivation": ["what made them start looking", "what is missing in the current role", "why this company in particular"],
-    "fit": ["a project that matches the role's main must-have", "how they have handled the role's hardest part before", "the tech or domain overlap"],
-    "logistics": ["notice period and start date", "where they would work from", "other processes and their timelines"],
-    "salary": ["their expectations for the role", "their current package as a reference", "what range they are targeting"]
+    "pitch": [
+      "a walk through their background",
+      "the short version of their career",
+      "what they do day to day now"
+    ],
+    "motivation": [
+      "what made them start looking",
+      "what is missing in the current role",
+      "why this company in particular"
+    ],
+    "fit": [
+      "a project that matches the role's main must-have",
+      "how they have handled the role's hardest part before",
+      "the tech or domain overlap"
+    ],
+    "logistics": [
+      "notice period and start date",
+      "where they would work from",
+      "other processes and their timelines"
+    ],
+    "salary": [
+      "their expectations for the role",
+      "their current package as a reference",
+      "what range they are targeting"
+    ]
   }
 }

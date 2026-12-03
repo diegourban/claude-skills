@@ -66,12 +66,14 @@ against the hidden band, replays including a tighter pitch, and English coaching
 
 1. If no CV is present, say exactly: "Paste or attach your CV. Optionally add the job description and
    your last session record. Then say ready." Wait.
-2. Run `python3 scripts/report.py plan --asked <tags from pasted records> [--english]` and keep the
-   output for `session.json`. Without code execution, choose a style, an order for the middle topics
+2. Run `python3 scripts/report.py plan --asked "<tags from pasted records>" [--english]` and keep the
+   output for `session.json`. If a planned curveball has no basis in the CV or the job description (no
+   gap, no short stays), re-run with `--exclude <its id>`; never shape an invented role to fit one. Without code execution, choose a style, an order for the middle topics
    and two curveballs by hand, avoiding the records' tags.
 3. Build the hidden brief (rubric, The recruiter's hidden brief): the band, two or three must-haves,
-   red flags, the hiring manager's priority. Without a job description, invent the company and role
-   from the CV's domain, with a plausible band for the role and market.
+   red flags, the hiring manager's priority, and the company name (`hidden.company`, so `check` can keep
+   it out of the record). Without a job description, invent the company and role from the CV's
+   domain, with a plausible band for the role and market.
 4. Say one line and keep it for `session.json`: "Recruiter call ready: <role>, about 15 to 20 minutes.
    Keywords: repeat, time out, wrap up." Then start the call.
 
@@ -93,16 +95,17 @@ the must-haves and the red flags, and note what the candidate said about salary 
 
 ### 2. Summary (out of character)
 
-Write `session.json`, run `python3 scripts/report.py score session.json`, and say in about 15
-seconds: the strongest and weakest area, the pitch length, and "Type report when you're out of voice
-mode for the full debrief." Record it as `summary`. No verdict.
+Write `session.json` and run `python3 scripts/report.py score session.json` first. Then say, in
+about 15 seconds: the strongest and weakest area exactly as `score` names them, the pitch length, and
+"Type report when you're out of voice mode for the full debrief." Add it to `session.json` as
+`summary` (`check` compares it with `score`). No verdict.
 
 ### 3. Report (on "report")
 
 1. Add the prose: the recruiter's notes (strengths, concerns with addressed or not, open points); per
    rated axis a verbatim quote, why that level and the next step; the `landed` and `work_on` lines
    about the axes `score` picked; two or three replays, one of them the pitch rewritten in a tight
-   structure using only the candidate's own facts; three focus points; the `asked` tags.
+   structure using only the candidate's own facts, 180 to 300 words (about 75 to 130 seconds spoken); three focus points; the `asked` tags.
 2. Run `python3 scripts/report.py check session.json` and fix what it reports in the record.
 3. Run `python3 scripts/report.py build session.json -o recruiter-call-<YYYY-MM-DD>.html`. In the
    Claude app, deliver it as an artifact; in Claude Code, print the path. Without code execution, fill
