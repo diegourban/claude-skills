@@ -151,3 +151,4 @@ Input:
 
 - A technical interview or panel. Use the diegourban:interview-panel skill instead.
 - A coding round. Use the diegourban:coding-round skill instead.
+- A recruiter's first call before any offer. Use the diegourban:recruiter-screen skill instead.
