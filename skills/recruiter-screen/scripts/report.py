@@ -47,6 +47,9 @@ SECTIONS = ["opening"] + MIDDLE + ["questions"]
 WPM = 140
 FILLERS = ["basically", "actually", "literally", "you know", "i mean", "kind of", "sort of", "um", "uh", "erm"]
 PRAISE = re.compile(r"\b(great answer|excellent|perfect answer|well done|spot on|impressive|love that answer)\b", re.I)
+# Judging the candidate is banned everywhere; a factual description of the process is allowed at the close.
+JUDGE_WORDS = re.compile(r"\b(advance you|move you forward|put you (through|forward)|you('ll| will) (go|move) (on|through|forward)|"
+                         r"you passed|you failed|hire you|reject(ed)?|you('re| are) (a )?(strong|good) fit)\b", re.I)
 VERDICT_WORDS = re.compile(r"\b(advance|reject(ed)?|next round|move (you )?forward|hire|hiring decision|verdict|"
                            r"you passed|you failed|your score)\b", re.I)
 COMPOUND = re.compile(r",\s+and (what|how|why|who|which|when|where)\b[^?]*\?", re.I)
@@ -69,8 +72,6 @@ def plan(asked=(), english=False, seed=None, exclude=()):
     rng = random.Random(seed)
     pools = json.loads(POOLS.read_text())
     asked = set(asked)
-    middle = list(MIDDLE)
-    rng.shuffle(middle)
     cbs = pools["curveballs"]
     pool = [c for c in cbs if (c != "english" or english) and c not in exclude]
     rng.shuffle(pool)
@@ -84,6 +85,14 @@ def plan(asked=(), english=False, seed=None, exclude=()):
             break
     styles = sorted(pools["styles"])
     style = rng.choice([x for x in styles if f"style:{x}" not in asked] or styles)
+    # The pitch comes first; the rest in any order. A rushed recruiter may run a knock-out check
+    # (logistics or salary) before the pitch.
+    rest = [x for x in MIDDLE if x != "pitch"]
+    rng.shuffle(rest)
+    middle = ["pitch"] + rest
+    if style == "rushed" and rng.random() < 0.5:
+        knockout = rng.choice(["logistics", "salary"])
+        middle = [knockout] + [x for x in middle if x != knockout]
     return {
         "seed": seed, "style": style, "style_note": pools["styles"][style],
         "recruiter_name": rng.choice(pools["recruiter_names"]),
@@ -273,7 +282,8 @@ def check(s):
             fails.append(f"turn {n}: recruiter turn too long")
         if text.count("?") > 1 or COMPOUND.search(text):
             fails.append(f"turn {n}: more than one question in a turn")
-        if PRAISE.search(text) or VERDICT_WORDS.search(text):
+        judged = JUDGE_WORDS.search(text) or (t.get("section") != "questions" and VERDICT_WORDS.search(text))
+        if PRAISE.search(text) or judged:
             fails.append(f"turn {n}: praise, feedback or a verdict in character")
         if "band" not in unlocked and any(re.search(r"(?<![\d,.])" + re.escape(f) + r"(?!\d|[,.]\d)", text, re.I)
                                           for f in band_forms):
@@ -413,6 +423,12 @@ def selftest():
     assert len({tuple(p["order"]) for p in plans}) == 3
     for p in plans:
         assert p["order"][0] == "opening" and p["order"][-1] == "questions" and sorted(p["order"][1:-1]) == sorted(MIDDLE)
+    for n in range(200):
+        p = plan(seed=n)
+        first = p["order"][1]
+        assert first == "pitch" or (p["style"] == "rushed" and first in ("logistics", "salary")
+                                    and p["order"][2] == "pitch"), (n, p["style"], p["order"])
+    assert any(plan(seed=n)["order"][1] != "pitch" for n in range(200))  # the knock-out happens sometimes
         assert len(p["curveballs"]) == 2 and all(c["id"] != "english" for c in p["curveballs"])
     assert "english" in [c["id"] for c in plan(english=True, seed=4)["curveballs"]]
     avoid = plan(asked=[f"curveball:{c}" for c in ("gap", "short-tenures", "long-tenure", "overqualified")], seed=5)
@@ -434,7 +450,8 @@ def selftest():
             turns.append({"speaker": "recruiter", "section": "salary", "text": "The band is 70k to 85k.", "reveals": "band"})
     turns += [{"speaker": "recruiter", "section": "questions", "text": "What would you like to ask me?"},
               {"speaker": "candidate", "section": "questions", "text": "what does the hiring manager need most", "unlocks": "hm_priority"},
-              {"speaker": "recruiter", "section": "questions", "text": "Someone who can lead the migration.", "reveals": "hm_priority"}]
+              {"speaker": "recruiter", "section": "questions", "text": "Someone who can lead the migration.", "reveals": "hm_priority"},
+              {"speaker": "recruiter", "section": "questions", "text": "Next is a technical interview with the team, then a final round."}]
     s = {
         "date": "2026-12-03", "has_jd": True, "role": "Senior backend engineer", "plan": p,
         "setup": "Recruiter call ready: about 15 to 20 minutes.", "summary": "Strongest: your questions. Weakest: pitch, about two minutes fifty. Type report.",
@@ -485,6 +502,8 @@ def selftest():
     except SystemExit:
         pass
     assert "positioned yourself in the upper half" in score(dict(s, said_salary={"kind": "position", "where": "in the upper half"}))["salary_line"]
+    judge = dict(s, transcript=turns + [{"speaker": "recruiter", "section": "questions", "text": "I'll put you through to the next round."}])
+    assert any("verdict in character" in f for f in check(judge))
     early = dict(s, transcript=[turns[0], {"speaker": "recruiter", "section": order[0], "text": "Our band tops out at 85k. Expectations?"}] + turns[1:])
     assert any("band before" in f for f in check(early))
     bad = dict(s, summary="You will advance to the next round.", transcript=[
