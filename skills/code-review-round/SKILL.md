@@ -42,7 +42,7 @@ key and rates eight areas with quotes. No verdict.
 
 | Source | Path | What to extract |
 |---|---|---|
-| The PR | `report.py render <id>` output; `references/prs/<id>/key.json` | Show the rendered PR. Read the key yourself; it never goes on screen |
+| The PR | `report.py render <id>` output; `prs/<id>/key.json` | Show the rendered PR. Read the key yourself; it never goes on screen |
 | Rubric | `references/rubric.md` | Axes, anchors, coverage caps, hints, pushback, debrief rules |
 | Report script | `scripts/report.py` | `pick`, `plan`, `render`, `score`, `check`, `build` |
 | Session schema | `references/session-schema.md` | The session.json written at wrap-up |
@@ -74,7 +74,7 @@ key and rates eight areas with quotes. No verdict.
    --done <ids from records>`. Run `python3 scripts/report.py plan <id> [--short]` and keep the output.
 2. Render it: `python3 scripts/report.py render <id> -o pr.html`; show it (artifact in the Claude app,
    path in Claude Code). Without code execution, show the PR's files as code blocks with line numbers.
-3. Read the key (`references/prs/<id>/key.json`) yourself. Say one line and keep it for
+3. Read the key (`prs/<id>/key.json`) yourself. Say one line and keep it for
    `session.json`: "Code review round ready: `<title>`, `<language>`, about `<60|30>` minutes.
    Keywords: hint, repeat, time out, wrap up. Cite lines as file:line." Then start.
 
@@ -148,7 +148,9 @@ Input:
 
 ## Reference files
 
-- `references/prs/<id>/`: six original PRs (three Java, three PHP): `pr.md`, `files/`, `key.json`.
+- `prs/<id>/`: six original PRs (three Java, three PHP): `pr.md` (with an interviewer-only `## Context`),
+  `key.json` and the PR's files at their repository paths. Kept at the skill root because claude.ai
+  rejects zips more than 10 folders deep.
 - `references/rubric.md`: axes, anchors, coverage caps, hints, pushback, debrief rules.
 - `scripts/report.py`: `pick`, `plan`, `render`, `score`, `check`, `build`, `selftest`.
 - `references/session-schema.md`: the session.json the script reads.

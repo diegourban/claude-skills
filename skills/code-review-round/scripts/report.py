@@ -26,7 +26,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REFS = HERE.parent / "references"
-PRS = REFS / "prs"
+PRS = HERE.parent / "prs"  # kept shallow: claude.ai rejects zips more than 10 folders deep
 TEMPLATE = REFS / "report-template.html"
 
 LEVELS = ["N", "D", "S", "E"]
@@ -88,7 +88,8 @@ def load_pr(pid):
     ctx = re.search(r"^## Context.*?\n\n(.*)\Z", head, re.M | re.S)
     context = ctx.group(1).strip() if ctx else ""
     body = re.sub(r"\A# .+\n+(?:\w+: .+\n)+\n*", "", head[:ctx.start()] if ctx else head).strip()
-    files = {str(p.relative_to(d / "files")): p.read_text() for p in sorted((d / "files").rglob("*")) if p.is_file()}
+    files = {str(p.relative_to(d)): p.read_text() for p in sorted(d.rglob("*"))
+             if p.is_file() and p.relative_to(d).parts[0] not in ("pr.md", "key.json")}
     key = json.loads((d / "key.json").read_text())
     validate(pid, files, key, language)
     return {"id": pid, "title": title, "language": language, "author": author, "description": body, "context": context,
@@ -594,6 +595,9 @@ def selftest():
     assert "{{" not in page and pr["title"] in page
     rows = re.findall(r"^\s*\|\s*\d\s*\|\s*\w+\s*\|((?:\s*\d+,\d+\s*\|){4})", TEMPLATE.read_text(), re.M)
     assert [[c.strip() for c in r.split("|") if c.strip()] for r in rows] == RADAR, "template radar table drifted"
+    # The skill must unzip on claude.ai: no path more than 10 folders deep (counting the skill folder).
+    deepest = max(len(p.relative_to(HERE.parent.parent).parts) - 1 for p in HERE.parent.rglob("*") if p.is_file())
+    assert deepest <= 9, f"a path is {deepest} folders deep; claude.ai rejects more than 10"
     print("selftest ok")
 
 
