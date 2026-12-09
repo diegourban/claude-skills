@@ -1,6 +1,6 @@
 {
   "name": "diegourban",
-  "version": "0.11.0",
+  "version": "0.14.0",
   "description": "Code review (GitHub PRs and local branches), claim-by-claim fact-checking, article review, prose humanizing and spoken mock tech interviews, coding rounds, negotiation practice and study sessions that make learning stick.",
   "author": {
     "name": "Diego Leonardo Urban"
