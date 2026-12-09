@@ -11,3 +11,7 @@ and `RefundService`, which tracks how much has been refunded per payment.
 All money is `BigDecimal` end to end, so there is no floating-point drift
 in the fee share. Refunds close 90 days after capture, matching the card
 scheme rules. Unit tests cover the calculator.
+
+## Context (interviewer only, not shown in the PR)
+
+Called by the merchant dashboard and the public refunds API, a few thousand refunds a day. A payment can be refunded in several parts over weeks. Refunds above the remaining amount must be rejected; failures should leave the payment untouched.

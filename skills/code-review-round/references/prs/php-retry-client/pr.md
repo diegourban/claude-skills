@@ -10,3 +10,7 @@ with exponential backoff capped at 5 seconds, and logs every failed attempt
 so we can see blips in our dashboards. Retrying POST /charges is safe because
 the provider deduplicates identical charge requests on their side.
 `CurlTransport` is the production transport; tests use an in-memory fake.
+
+## Context (interviewer only, not shown in the PR)
+
+Used for every call to the card provider, including creating charges during checkout, where the shopper's browser waits on the response with a 30-second timeout. The transport's own timeout is 10 seconds per call.

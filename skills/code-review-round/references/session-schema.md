@@ -39,12 +39,16 @@ Fields:
   `communication`); `also` adds axes; `level` is `N`, `D`, `S` or `E`; `flag: damaging` for a harmful
   suggestion or a rude comment; `topic` groups contributions for the "later weaker" rule.
 - `issues`: key issue id to `found` or `found_hinted`; anything absent is `missed`. Only ids in the key.
-- `extras`: other points the candidate raised, each judged `valid` or not.
+- `extras`: other points the candidate raised, each with an `id` (used in `raises`), `category`, and
+  `valid`: `true`, `"taste"` or `false`.
 - `summary_order`: the key issue ids in the order the candidate's summary to the author put them.
 - `transcript`: every turn. Candidate turns carry `phase` (`clarify`, `review`, `tradeoffs`,
   `questions`), `finds` (key issue ids raised in that turn), `raises` (extra points, free ids) and
   `refs` (`file:line` cited). Interviewer turns carry `kind` (`intro`, `question`, `answer`, `hint`
   with `hint: [issue id, 1|2]`); author turns carry `kind: pushback` and `target` (an id the candidate
-  raised). Never set `names` on an interviewer turn: it marks the interviewer naming an unraised issue.
+  raised) and `pushback_kind` (the plan's kind). The interviewer records a skipped pushback as
+  `kind: pushback_skipped` with `pushback_kind`, the time check as `kind: time_check`, and the
+  block-or-wait question as `kind: tradeoffs_question`. Never set `names` on an interviewer turn: it
+  marks the interviewer naming an unraised issue.
 - `model_comments`: three, each about an issue id in the key.
 - Never put contact details or the company name in the focus points or anywhere in the record.

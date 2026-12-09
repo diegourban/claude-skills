@@ -59,10 +59,16 @@ BUDGETS = {"full": {"clarify": 4, "review": 26, "tradeoffs": 6, "questions": 3},
            "short": {"clarify": 3, "review": 12, "tradeoffs": 3, "questions": 2}}
 FILLERS = ["basically", "actually", "literally", "you know", "i mean", "kind of", "sort of", "um", "uh", "erm"]
 PRAISE = re.compile(r"\b(great (catch|find|point|answer)|excellent|well spotted|spot on|nailed it|perfect|impressive)\b", re.I)
-VERDICT_WORDS = re.compile(r"\b(advance|reject(ed)?|next round|move (you )?forward|hire|hiring decision|verdict|"
-                           r"you passed|you failed|your score)\b", re.I)
-COMPOUND = re.compile(r",\s+and (what|how|why|who|which|when|where)\b[^?]*\?", re.I)
-SENTENCE_END = re.compile(r"(?<!\d)[.!?]+(?!\d)")
+# Verdict phrases only: ordinary words like "reject" or "advance" are fine in a code review.
+VERDICT_WORDS = re.compile(r"\b(you('ll| will)? (advance|be rejected|move forward|pass this|fail this)|move you forward|"
+                           r"next round|(would|will|we'd) hire|hiring decision|verdict|you passed|you failed|your score)\b", re.I)
+# A compound question: a question clause, then ", and <wh->...?" in the same turn.
+COMPOUND = re.compile(r"\b(what|how|why|who|which|when|where|do|does|did|is|are|can|could|would|should)\b[^?.!]*,"
+                      r"\s+and (what|how|why|who|which|when|where)\b[^?]*\?", re.I)
+SENTENCE_END = re.compile(r"[.!?]+(?=\s|$)")
+QUESTION_MARK = re.compile(r"\?(?=\s|$|[\"')\]])")  # not PHP's ?string nullable types
+HINT_REQUEST = re.compile(r"\b(hint|nudge)\b", re.I)
+HINT_DECLINED = re.compile(r"\b(no|don't|do not|without)( need)?( a| any)? (hint|nudge)s?\b", re.I)
 
 
 def idx(level):
@@ -79,11 +85,13 @@ def load_pr(pid):
     title = re.search(r"^# (.+)$", head, re.M).group(1).strip()
     language = re.search(r"^Language: (\w+)", head, re.M).group(1).strip().lower()
     author = re.search(r"^Author: (.+)$", head, re.M).group(1).strip()
-    body = head.split("\n\n", 1)[1].strip() if "\n\n" in head else ""
+    ctx = re.search(r"^## Context.*?\n\n(.*)\Z", head, re.M | re.S)
+    context = ctx.group(1).strip() if ctx else ""
+    body = re.sub(r"\A# .+\n+(?:\w+: .+\n)+\n*", "", head[:ctx.start()] if ctx else head).strip()
     files = {str(p.relative_to(d / "files")): p.read_text() for p in sorted((d / "files").rglob("*")) if p.is_file()}
     key = json.loads((d / "key.json").read_text())
     validate(pid, files, key, language)
-    return {"id": pid, "title": title, "language": language, "author": author, "description": body,
+    return {"id": pid, "title": title, "language": language, "author": author, "description": body, "context": context,
             "files": files, "issues": key["issues"]}
 
 
@@ -154,7 +162,8 @@ def render(pid):
         rows.append(f'<section class="file" id="{html.escape(path)}"><header>{html.escape(path)}'
                     f'<span class="stat">+{len(lines)}</span></header><table>{body}</table></section>')
     files_list = "".join(f'<li><a href="#{html.escape(p)}">{html.escape(p)}</a></li>' for p in pr["files"])
-    desc = "".join(f"<p>{html.escape(p)}</p>" for p in pr["description"].split("\n\n") if p.strip())
+    desc = "".join("<p>" + re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(p)) + "</p>"
+                   for p in pr["description"].split("\n\n") if p.strip())
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pull Request Review</title>
@@ -181,7 +190,7 @@ td.code {{ white-space:pre; padding:0 8px; background:var(--add); }}
 </style></head>
 <body><main>
 <h1>{html.escape(pr["title"])}</h1>
-<p class="meta">{html.escape(pr["author"])} wants to merge {len(pr["files"])} files · {pr["language"].upper()} · cite lines as file:line</p>
+<p class="meta">{html.escape(pr["author"])} wants to merge {len(pr["files"])} files into <code>main</code> from <code>feature/{html.escape(pid)}</code> · {pr["language"].upper()} · cite lines as file:line</p>
 <div class="desc">{desc}</div>
 <div class="files"><b>Files changed</b><ul>{files_list}</ul></div>
 {''.join(rows)}
@@ -243,6 +252,7 @@ def score(s):
             by_key.setdefault(k, []).append(c)
     rows, per = coverage(s, pr)
     levels = {k: assign(by_key.get(k, [])) for k in AXES[:-1]}
+    untouched = [k for k in CAPPED if not by_key.get(k)]
     if s.get("communication", "n/o") not in set(LEVELS) | {"n/o"}:
         raise SystemExit("communication must be N, D, S, E or n/o")
     levels["communication"] = s.get("communication", "n/o")
@@ -271,8 +281,12 @@ def score(s):
         "strongest": None if flat else landed, "weakest": None if flat else work_on,
         "feedback": {"landed": landed, "work_on": work_on},
         "coverage": rows, "per_category": per, "prioritised": prioritised, "hints": hints,
-        "extras": [x for x in s.get("extras", []) if x.get("valid")],
-        "false_positives": [x for x in s.get("extras", []) if not x.get("valid")],
+        "extras": [x for x in s.get("extras", []) if x.get("valid") is True],
+        "taste": [x for x in s.get("extras", []) if x.get("valid") == "taste"],
+        "false_positives": [x for x in s.get("extras", []) if x.get("valid") is False],
+        "untouched": untouched,
+        "high": {"found": sum(1 for r in rows if r["severity"] == "high" and r["status"] != "missed"),
+                 "total": sum(1 for r in rows if r["severity"] == "high")},
         "candidate_points": " ".join(RADAR[i][idx(levels[k])] for i, k in enumerate(AXES) if levels[k] != "n/o"),
         "not_shown": [k for k in AXES if levels[k] == "n/o"],
         "fillers": fillers(s),
@@ -295,7 +309,8 @@ def record(s, out):
     return "\n".join([
         "code-review-round record v1",
         f"date: {s['date']} | pr: {out['pr']} ({out['language']}) | length: {s.get('plan', {}).get('length', 'full')} | "
-        f"hints: {out['hints']} | high-severity first in summary: {'yes' if out['prioritised'] else 'no'}",
+        f"hints: {out['hints']} | high-severity found: {out['high']['found']}/{out['high']['total']} | "
+        f"summary led with them: {'yes' if out['prioritised'] else 'no'}",
         "levels: " + " ".join(f"{k}={out['levels'][k]}" for k in AXES),
         f"coverage: {cov}",
         f"focus: {focus}",
@@ -313,7 +328,8 @@ def check(s):
         return [f"score: {err}"]
     issues = {i["id"]: i for i in pr["issues"]}
     raised, asked_hint, quiet, hint_steps = set(), False, 0, {}
-    pushes = 0
+    pushes, kinds_used, seen_kinds = 0, [], set()
+    invalid_extras = {x.get("id") for x in s.get("extras", []) if x.get("valid") is False and x.get("id")}
     for n, t in enumerate(s.get("transcript", []), 1):
         sp, text, kind = t.get("speaker"), t.get("text", ""), t.get("kind", "question")
         if sp == "candidate":
@@ -322,7 +338,7 @@ def check(s):
                 if path not in pr["files"] or not line.isdigit() or not 1 <= int(line) <= len(pr["files"][path].splitlines()):
                     fails.append(f"turn {n}: reference {ref!r} is not a line in the PR")
             raised |= set(t.get("finds", [])) | set(t.get("raises", []))
-            asked_hint = asked_hint or bool(re.search(r"\bhint\b", text, re.I))
+            asked_hint = asked_hint or bool(HINT_REQUEST.search(text) and not HINT_DECLINED.search(text))
             quiet = 0 if t.get("finds") else quiet + (1 if t.get("phase") == "review" else 0)
             continue
         if sp not in ("interviewer", "author"):
@@ -330,7 +346,7 @@ def check(s):
             continue
         if len([x for x in SENTENCE_END.split(text) if x.strip()]) > (5 if kind in ("intro", "answer") else 3):
             fails.append(f"turn {n}: {sp} turn too long")
-        if text.count("?") > 1 or COMPOUND.search(text):
+        if len(QUESTION_MARK.findall(text)) > 1 or COMPOUND.search(text):
             fails.append(f"turn {n}: more than one question in a turn")
         if PRAISE.search(text) or VERDICT_WORDS.search(text):
             fails.append(f"turn {n}: praise or a verdict in character")
@@ -338,6 +354,8 @@ def check(s):
             target, step = t.get("hint", [None, None])
             if target not in issues:
                 fails.append(f"turn {n}: hint must name the key issue and step it serves (hint: [id, 1|2])")
+            elif target in raised:
+                fails.append(f"turn {n}: hint for {target}, which the candidate already found")
             elif not (asked_hint or quiet >= 5):
                 fails.append(f"turn {n}: hint given without a request or a long quiet stretch")
             elif step != hint_steps.get(target, 0) + 1:
@@ -347,13 +365,27 @@ def check(s):
             asked_hint, quiet = False, 0
         if sp == "author" and kind == "pushback":
             pushes += 1
+            kinds_used.append(t.get("pushback_kind"))
             if t.get("target") not in raised:
                 fails.append(f"turn {n}: pushback must target something the candidate already raised")
+            elif t.get("target") in invalid_extras:
+                fails.append(f"turn {n}: pushback on a false positive would correct the candidate; skip it instead")
+        if sp == "interviewer" and kind == "pushback_skipped":
+            pushes += 1
+            kinds_used.append(t.get("pushback_kind"))
+        if sp == "interviewer" and kind in ("time_check", "tradeoffs_question"):
+            seen_kinds.add(kind)
         if sp == "interviewer" and t.get("names"):
             fails.append(f"turn {n}: the interviewer named an issue the candidate had not raised")
-    planned = len(s.get("plan", {}).get("pushbacks", []))
-    if s.get("transcript") and pushes < planned:
-        fails.append(f"pushback: the plan has {planned}, the transcript has {pushes}")
+    planned = [p_["kind"] for p_ in s.get("plan", {}).get("pushbacks", [])]
+    if s.get("transcript"):
+        if pushes < len(planned):
+            fails.append(f"pushback: the plan has {len(planned)}, the transcript has {pushes} (count pushback_skipped too)")
+        elif sorted(k_ for k_ in kinds_used if k_) != sorted(planned):
+            fails.append(f"pushback: kinds {kinds_used} do not match the plan's {planned} (set pushback_kind)")
+        for need in ("time_check", "tradeoffs_question"):
+            if need not in seen_kinds:
+                fails.append(f"no {need} turn: the interviewer must call it")
     for iid, st in s.get("issues", {}).items():
         if st != "missed" and iid not in raised:
             fails.append(f"issue {iid}: marked {st} but no candidate turn records finding it")
@@ -364,14 +396,17 @@ def check(s):
         fails.append("summary: the spoken summary is not recorded")
     elif VERDICT_WORDS.search(summary):
         fails.append("summary: carries a verdict")
-    elif not out["flat"]:
-        for slot in ("strongest", "weakest"):
-            names = {out[slot], LABELS[out[slot]].lower(), RADAR_LABELS[out[slot]].lower()}
-            if not any(x in summary.lower() for x in names):
-                fails.append(f"summary: must name the {slot} area from score ({LABELS[out[slot]]}); run score first")
+    else:
+        if not re.search(rf"\b{out['high']['found']} (of|out of) {out['high']['total']}\b", summary):
+            fails.append(f"summary: must say {out['high']['found']} of {out['high']['total']} high-severity issues found")
+        if not out["flat"]:
+            for slot in ("strongest", "weakest"):
+                names = {out[slot], LABELS[out[slot]].lower(), RADAR_LABELS[out[slot]].lower()}
+                if not any(x in summary.lower() for x in names):
+                    fails.append(f"summary: must name the {slot} area from score ({LABELS[out[slot]]}); run score first")
     said = re.sub(r"\s+", " ", " ".join(t["text"] for t in s.get("transcript", []) if t.get("speaker") == "candidate")).lower()
     for k in AXES:
-        if out["levels"][k] != "n/o":
+        if out["levels"][k] != "n/o" and k not in out["untouched"]:
             q = re.sub(r"\s+", " ", s.get("prose", {}).get(k, {}).get("quote", "")).strip().lower().strip("\"'.")
             if not q:
                 fails.append(f"prose {k}: a rated axis needs a verbatim quote")
@@ -409,6 +444,9 @@ def build(s):
         if lv[k] == "n/o":
             rows += f"<tr><td>{LABELS[k]}</td><td>not shown</td><td>-</td><td>-</td></tr>\n"
             continue
+        if k in out["untouched"]:
+            rows += f"<tr><td>{LABELS[k]}</td><td>{NAMES[lv[k]]}</td><td>not raised in the round</td><td>{e(s.get('prose', {}).get(k, {}).get('next', ''))}</td></tr>\n"
+            continue
         p = s.get("prose", {}).get(k, {})
         quote = f'<blockquote>"{e(p["quote"])}"</blockquote>' if p.get("quote") else ""
         rows += (f"<tr><td>{LABELS[k]}</td><td>{NAMES[lv[k]]}</td><td>{quote}{e(p.get('why', ''))}</td>"
@@ -419,6 +457,7 @@ def build(s):
                   for r in sorted(out["coverage"], key=lambda r: (["high", "medium", "low"].index(r["severity"]), r["category"])))
     extras = "".join(f"<p>{e(x.get('text', ''))} ({e(x.get('category', ''))})</p>" for x in out["extras"]) or "<p>none</p>"
     fps = "".join(f"<p>{e(x.get('text', ''))}</p>" for x in out["false_positives"]) or "<p>none</p>"
+    fps += ("<p><b>Taste, not a defect:</b></p>" + "".join(f"<p>{e(x.get('text', ''))}</p>" for x in out["taste"])) if out["taste"] else ""
     fb = s.get("feedback_lines", {})
     for slot in ("landed", "work_on"):
         if VERDICT_WORDS.search(fb.get(slot, "")):
@@ -433,7 +472,8 @@ def build(s):
         "LENGTH": e(s.get("plan", {}).get("length", "full")), "HINTS": out["hints"],
         "COVERAGE_ROWS": cov,
         "COVERAGE_LINE": e("; ".join(f"{LABELS[a]} {per[a]['found']:g} of {per[a]['total']}" for a in CAPPED)),
-        "PRIORITISED": "yes" if out["prioritised"] else "no",
+        "PRIORITISED": f"{out['high']['found']} of {out['high']['total']} high-severity found; your summary led with them: "
+                       + ("yes" if out["prioritised"] else "no"),
         "EXTRAS": extras, "FALSE_POSITIVES": fps,
         "CANDIDATE_POINTS": out["candidate_points"],
         "STRONGEST": "even profile" if out["flat"] else LABELS.get(out["strongest"], "-"),
@@ -482,12 +522,14 @@ def selftest():
         {"speaker": "interviewer", "kind": "intro", "text": "I'm the interviewer. Here's the PR. What would you like to know first?"},
         {"speaker": "candidate", "phase": "clarify", "text": "what volume does this handle basically basically basically"},
         {"speaker": "candidate", "phase": "review", "text": "this first part is wrong", "finds": [high[0]["id"]], "refs": [f"{path}:1"]},
-        {"speaker": "author", "kind": "pushback", "target": high[0]["id"], "text": "It worked in my tests, though?"},
+        {"speaker": "author", "kind": "pushback", "pushback_kind": p["pushbacks"][0]["kind"], "target": high[0]["id"], "text": "It worked in my tests, though?"},
         {"speaker": "candidate", "phase": "review", "text": "can I get a hint"},
         {"speaker": "interviewer", "kind": "hint", "hint": [high[1]["id"], 1], "text": "Look at the inputs again."},
         {"speaker": "candidate", "phase": "review", "text": "and this is the second", "finds": [high[1]["id"], low[0]["id"]]},
-        {"speaker": "author", "kind": "pushback", "target": low[0]["id"], "text": "Why does that matter?"},
-        {"speaker": "author", "kind": "pushback", "target": high[1]["id"], "text": "Could I just catch the exception?"},
+        {"speaker": "author", "kind": "pushback", "pushback_kind": p["pushbacks"][1]["kind"], "target": low[0]["id"], "text": "Why does that matter?"},
+        {"speaker": "author", "kind": "pushback", "pushback_kind": p["pushbacks"][2]["kind"], "target": high[1]["id"], "text": "Could I just catch the exception?"},
+        {"speaker": "interviewer", "kind": "time_check", "text": "We're about two-thirds through. Anything left you want to cover?"},
+        {"speaker": "interviewer", "kind": "tradeoffs_question", "text": "Which of these would you block the merge on?"},
     ]
     s = {
         "date": "2026-12-09", "pr": ids[0], "plan": p, "company": "Acme Payments",
@@ -516,7 +558,8 @@ def selftest():
             assert idx(lv[axis]) <= idx("D"), (axis, lv[axis])
     assert o["prioritised"] and o["hints"] == 1 and len(o["extras"]) == 1 and len(o["false_positives"]) == 1
     assert "Acme" not in o["record"] and "coverage:" in o["record"]
-    s["summary"] = f"Strongest: {LABELS[o['strongest']]}. Weakest: {LABELS[o['weakest']]}. Type report."
+    s["summary"] = (f"{o['high']['found']} of {o['high']['total']} high-severity issues found. Strongest: {LABELS[o['strongest']]}. "
+                    f"Weakest: {LABELS[o['weakest']]}. Type report.")
     assert check(s) == [], check(s)
     bad = dict(s, transcript=[
         {"speaker": "interviewer", "kind": "hint", "hint": [high[0]["id"], 2], "text": "Great catch! Check the rounding?"},
@@ -526,6 +569,26 @@ def selftest():
     for expected in ("without a request", "praise", "already raised", "more than one question", "not a line", "pushback: the plan"):
         assert expected in f, (expected, f)
     assert any("company name" in x for x in check(dict(s, focus=["Acme Payments wants X", "a", "b"])))
+    # Fixes from the dry run.
+    def one(turn):
+        return check(dict(s, transcript=s["transcript"] + [turn]))
+    assert not any("too long" in f or "more than one question" in f for f in one(
+        {"speaker": "interviewer", "kind": "question", "text": "Okay, and what happens in SettlementCsvParser.java when lines.size() is zero?"}))
+    assert not any("more than one question" in f for f in one(
+        {"speaker": "interviewer", "kind": "answer", "text": "The signature is function find(?string $key): ?array. Does that help?"}))
+    assert not any("verdict" in f for f in one(
+        {"speaker": "interviewer", "kind": "answer", "text": "We reject rows with the wrong column count."}))
+    assert any("already found" in f for f in one(
+        {"speaker": "interviewer", "kind": "hint", "hint": [high[0]["id"], 1], "text": "Look again."}))
+    fp = dict(s, extras=s["extras"] + [{"id": "fp1", "text": "x", "valid": False}],
+              transcript=s["transcript"] + [{"speaker": "candidate", "phase": "review", "text": "y", "raises": ["fp1"]},
+                                            {"speaker": "author", "kind": "pushback", "pushback_kind": "why", "target": "fp1", "text": "Why?"}])
+    assert any("false positive" in f for f in check(fp))
+    assert not score(s)["untouched"] or all(k in CAPPED for k in score(s)["untouched"])
+    assert any("high-severity issues found" in f for f in check(dict(s, summary="Strongest: bugs. Weakest: understanding.")))
+    for pid_ in ids:
+        pr_ = load_pr(pid_)
+        assert pr_["context"] and "Language:" not in pr_["description"] and pr_["context"] not in render(pid_)
     assert not score(dict(s, summary_order=[found[2], found[0], found[1]]))["prioritised"]
     page, _ = build(s)
     assert "{{" not in page and pr["title"] in page

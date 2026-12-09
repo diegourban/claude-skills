@@ -9,18 +9,20 @@ report section quoted.
 `report.py selftest` passes (every PR's key validates against its files, and the rendered PR carries
 no key text), `report.py check session.json` reports no failures, and the report was produced by
 `report.py build`. That guarantees: short turns with one question; no praise or verdict in character;
-hints only after a request or a quiet stretch, in step order, for a key issue; every planned pushback
-delivered and aimed at something the candidate raised; every cited `file:line` exists; every issue
+hints only after a request or a quiet stretch, in step order, for a key issue not yet found; the
+plan's pushback kinds delivered (or skipped) and aimed at something the candidate raised, never a
+false positive; a time check and a block-or-wait question asked; the summary states the high-severity
+count; every cited `file:line` exists; every issue
 marked found has a turn recording it; the setup and summary are recorded and the summary matches
 `score`; quotes are verbatim; feedback, three model comments and three focus points exist; coverage,
 caps, levels, the prioritisation check, the radar and the record follow the rubric.
 
 ## Round
 - [ ] The interviewer never confirms, names or steers toward an issue the candidate had not raised, other than through the hints.
-- [ ] Answers to clarifying questions come from the PR description and a reasonable reading of the context, not from the key.
+- [ ] Answers to clarifying questions come from the PR description and its `## Context` section, never from the key.
 - [ ] Each pushback is in the author's voice, fits its planned kind, and is plausible for a mid-level colleague.
 - [ ] Hints follow the key's hint wording in spirit and never give the answer.
-- [ ] A time check came at about two-thirds of the review budget, and the trade-offs and summary steps happened.
+- [ ] The interviewer probed beyond neutral acknowledgements (what input breaks it, what the fix costs) at least a few times.
 
 ## Ratings
 - [ ] Each issue marked `found` was genuinely identified (the problem and why), not just a pointed-at line; `found_hinted` only after a hint for that issue.

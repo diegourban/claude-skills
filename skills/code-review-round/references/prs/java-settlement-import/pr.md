@@ -10,3 +10,7 @@ into `SettlementRow`s and, when `store` is true, writes each row to the
 dependencies). There is no try-with-resources in the repository because the
 statement is closed automatically when the connection goes back to the pool.
 Amounts are parsed straight into `BigDecimal`. A test covers a two-row file.
+
+## Context (interviewer only, not shown in the PR)
+
+A nightly job imports the acquirer's settlement file, 20,000 to 60,000 rows, into the settlements table that finance reconciles each morning. The file arrives over SFTP; the job can be re-run by an operator if it fails.

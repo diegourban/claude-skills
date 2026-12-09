@@ -10,3 +10,7 @@ Rates older than an hour are rejected so we never convert on stale data.
 Amounts stay as floats; because we round to two decimals on the way out,
 precision errors never accumulate and the output is correct for every
 supported currency, including JPY and KWD.
+
+## Context (interviewer only, not shown in the PR)
+
+Used by the settlement reports to show amounts in the merchant's reporting currency. Rates come from a provider endpoint refreshed every few minutes. Merchants operate in EUR, GBP, SEK, JPY and a few others.

@@ -11,3 +11,7 @@ The lookup and the insert are effectively atomic because PDO runs in autocommit
 mode, so two concurrent requests with the same key cannot both insert.
 There is an index on `idempotency_key` so the lookup stays fast.
 Tests use in-memory SQLite with the real migration.
+
+## Context (interviewer only, not shown in the PR)
+
+POST /payments is called by merchants' servers and by plugins that retry on timeouts, so the same request can arrive twice within milliseconds. Each merchant sends its own keys; keys are kept for 24 hours.

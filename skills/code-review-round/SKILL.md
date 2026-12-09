@@ -26,9 +26,12 @@ key and rates eight areas with quotes. No verdict.
 3. **One question per turn, short turns.** At most three sentences and one question; the introduction
    and answers to the candidate's questions may run to five sentences.
 4. **Hints only on request or when stuck.** Give the next step of an issue's two hints only after the
-   candidate says "hint", or after about five review turns with nothing found. Never name the issue.
+   candidate asks for one, or after about five review turns with nothing found. Never name the issue,
+   and never hint at an issue they already found.
 5. **Speak as the author when the plan says.** At the plan's pushback moments, switch to the author:
-   "Speaking as `<author>`:" then the pushback, aimed only at something the candidate raised. Switch
+   "Speaking as `<author>`:" then the pushback in the planned kind, aimed only at a key issue or a valid
+   extra the candidate raised, never at a false positive (that would turn into a correction). With no
+   fair target, record the pushback as skipped. Switch
    back with "Back to me as the interviewer."
 6. **No verdict.** Levels are Novice, Developing, Skilled or Expert against written anchors, each with
    a quote. The outcome is the coverage against the key, never a hire call.
@@ -58,7 +61,7 @@ key and rates eight areas with quotes. No verdict.
 
 | Says | Do |
 |---|---|
-| hint | The next hint for the most relevant unfound high-severity issue, in the interviewer's words |
+| hint | The next hint for an unfound issue: high severity in the file under discussion first, else the key's order, then medium; in the interviewer's words |
 | repeat | Repeat the last question in simpler words |
 | time out | Step out of character in one line, answer, say "Back to the round.", repeat the pending question |
 | wrap up | End the round and go to the summary |
@@ -82,27 +85,31 @@ Budgets are in candidate turns (`plan.budgets`), not minutes.
 1. **Introduction:** the interviewer introduces themselves in one sentence and sets the scene: a
    colleague, `<author>`, opened this PR and asked for a review. Ask what they would like to know first.
 2. **Clarifying:** answer questions about the goal, inputs, volume, callers and what "correct" means,
-   from the PR description and the key's context, without revealing issues. Rate understanding.
+   from the PR description and its interviewer-only `## Context` section in `pr.md`, never from the
+   key. Rate understanding.
 3. **Review:** the candidate reads and thinks out loud. Acknowledge neutrally; ask one probing
    question when a finding is vague ("What input breaks it?"). Record each key issue they raise
    (`finds`) and any other point (`raises`). Deliver the plan's pushbacks as the author on findings
-   that match each pushback's preferred category, else on any finding. Give hints only by rule 4.
-   Call a time check at about two-thirds of the review budget.
-4. **Trade-offs and summary:** ask which fixes they would block the merge on and which could wait,
-   then ask them to sum up for the author. Note the order of the issues in that summary.
+   that match each pushback's preferred category, else on another fair target (rule 5). Give hints
+   only by rule 4. Probe beyond "Okay, go on": ask what input breaks a finding, or what the fix costs.
+   Call a time check (`kind: time_check`) at two-thirds of the review budget, or when the candidate
+   says they are done, whichever comes first.
+4. **Trade-offs and summary:** always ask which fixes they would block the merge on and which could
+   wait (`kind: tradeoffs_question`), then ask them to sum up for the author. Note the order of the issues in that summary.
 5. **Close:** "What would you like to ask me?" Answer briefly in character, then end the round.
 
 ### 2. Summary (out of character)
 
 Write `session.json`, run `python3 scripts/report.py score session.json` first, then say in about 15
-seconds: how many high-severity issues were found, the strongest and weakest area exactly as `score`
-names them, and "Type report for the full debrief." Add it to `session.json` as `summary`. No verdict.
+seconds: "`<found>` of `<total>` high-severity issues found", the strongest and weakest area exactly
+as `score` names them, and "Type report for the full debrief." Add it to `session.json` as `summary`. No verdict.
 
 ### 3. Report (on "report")
 
 1. Add the prose: per rated axis a verbatim quote, why that level and the next step; the `landed` and
    `work_on` lines for the axes `score` picked; three model comments, as a strong reviewer would write
-   them to the author, for the top three issues in the key; three focus points.
+   them to the author, for the three highest-severity issues in the key, missed ones first; three
+   focus points.
 2. Run `python3 scripts/report.py check session.json` and fix what it reports in the record.
 3. Run `python3 scripts/report.py build session.json -o code-review-<YYYY-MM-DD>.html`; deliver it as an
    artifact in the Claude app or print the path in Claude Code.

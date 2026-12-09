@@ -36,14 +36,16 @@ pins the cases.
 
 Each PR's `key.json` lists its planted issues with a category and a severity. During the round the
 model records each issue the candidate raised as `found` or `found_hinted` (after a hint), and any
-extra issue the candidate raised as `extra` with `valid: true|false`.
+extra point as an extra with `valid`: `true` (a real problem the key lacks), `"taste"` (a preference,
+not a defect) or `false` (not actually a problem).
 
 - **Coverage** per category counts `found` as 1 and `found_hinted` as 0.5; valid extras are listed but
   don't change coverage.
 - **Caps** on bugs, security, readability and tests: with nothing found in the category, the axis is
   Novice; with some found but not every high-severity issue found outright, at most Developing; with
   every high-severity issue found outright, as rated.
-- False positives are listed, not penalised.
+- Taste points and false positives are listed separately, not penalised. An issue that overlaps
+  another (two findings about the same lines) is credited to the closest key issue.
 
 ## Rating a contribution
 
@@ -59,9 +61,11 @@ issue. An issue found after a hint is `found_hinted`.
 
 ## The author's pushback
 
-The plan picks two or three of the candidate's findings for pushback, in one of three kinds: defend
-("it's only small amounts"), ask why ("why does that matter?"), or propose a worse fix ("I'll just
-catch it"). Pushback only targets something the candidate raised. How it is handled rates coaching.
+The plan picks two or three pushbacks, each of one kind: defend (a plausible but weak reason), ask why
+(not convinced it matters), or propose a worse fix (one that hides the problem). Pushback targets only
+a key issue or a valid extra the candidate raised, never a false positive; with no fair target it is
+skipped. How each is handled rates coaching, and a defensive or dismissive answer is a contribution
+in its own right (rate it; it is not erased by a better one on another point).
 
 ## Feedback and debrief
 

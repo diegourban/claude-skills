@@ -11,3 +11,7 @@ compares it to the `v1` value in the signature header, and wires it into
 Replay is covered too: the timestamp is part of the signed payload, so an
 attacker cannot reuse an old signature. Tests cover valid, tampered and
 wrong-secret cases.
+
+## Context (interviewer only, not shown in the PR)
+
+Receives payment status webhooks from an external provider, a few hundred per minute at peak. The provider signs each request and retries for 24 hours on any non-2xx response. The handler sits on a public endpoint behind the load balancer.
