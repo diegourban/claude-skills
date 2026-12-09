@@ -1,0 +1,178 @@
+<!doctype html>
+<!--
+  system-design-round report template.
+
+  scripts/report.py build fills this template; that is the normal path. Below is the manual fallback
+  for runtimes without code execution: fill every {{PLACEHOLDER}}, keep the structure. The only
+  external script is Mermaid, pinned; without it the diagrams show as plain text.
+
+  RADAR: copy points from this table, never compute them (report.py selftest keeps it in sync). Levels:
+  Novice=1, Developing=2, Skilled=3, Expert=4. An n/o axis is skipped in the polygon and its label gets
+  " (n/o)".
+
+  | # | Axis          | N (1)   | D (2)   | S (3)   | E (4)   |
+  |---|---------------|---------|---------|---------|---------|
+  | 1 | requirements  | 170,140 | 170,110 | 170,80  | 170,50  |
+  | 2 | api_data      | 189,147 | 209,124 | 228,101 | 247,78  |
+  | 3 | architecture  | 200,165 | 229,160 | 259,154 | 288,149 |
+  | 4 | scalability   | 196,185 | 222,200 | 248,215 | 274,230 |
+  | 5 | reliability   | 180,198 | 191,226 | 201,255 | 211,283 |
+  | 6 | security      | 160,198 | 149,226 | 139,255 | 129,283 |
+  | 7 | observability | 144,185 | 118,200 | 92,215  | 66,230  |
+  | 8 | tradeoffs     | 140,165 | 111,160 | 81,154  | 52,149  |
+  | 9 | communication | 151,147 | 131,124 | 112,101 | 93,78   |
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System Design Debrief</title>
+<style>
+  :root {
+    --bg: #fbfaf7; --fg: #1d1d1b; --muted: #6b6a66; --line: #d9d6cf; --card: #ffffff;
+    --accent: #2f6f9f; --accent-fill: rgba(47, 111, 159, 0.22); --target: #b0702a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161614; --fg: #ecebe6; --muted: #a3a19a; --line: #3a3934; --card: #1f1f1c;
+      --accent: #7fb3da; --accent-fill: rgba(127, 179, 218, 0.25); --target: #e0a35c;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #161614; --fg: #ecebe6; --muted: #a3a19a; --line: #3a3934; --card: #1f1f1c;
+    --accent: #7fb3da; --accent-fill: rgba(127, 179, 218, 0.25); --target: #e0a35c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 820px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  h2 { font-size: 1.15rem; margin: 36px 0 12px; }
+  .meta, .note { color: var(--muted); font-size: 0.9rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .radar { display: grid; grid-template-columns: minmax(0, 360px) 1fr; gap: 20px; align-items: center; }
+  @media (max-width: 640px) { .radar { grid-template-columns: 1fr; } }
+  svg { width: 100%; height: auto; }
+  svg text { fill: var(--muted); font-size: 11px; }
+  .ring { fill: none; stroke: var(--line); }
+  .axis { stroke: var(--line); }
+  .target { fill: none; stroke: var(--target); stroke-dasharray: 4 3; stroke-width: 1.5; }
+  .candidate { fill: var(--accent-fill); stroke: var(--accent); stroke-width: 2; }
+  .legend span { display: inline-block; margin-right: 14px; font-size: 0.9rem; }
+  .swatch { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 0.85rem; }
+  .table-wrap { overflow-x: auto; }
+  blockquote { margin: 4px 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--fg); }
+  .unused { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .feedback b { display: block; }
+  .feedback p { margin: 8px 0 0; }
+  pre { white-space: pre-wrap; word-break: break-word; background: var(--card); border: 1px solid var(--line);
+        border-radius: 8px; padding: 12px; font-size: 0.85rem; }
+  footer { margin-top: 40px; color: var(--muted); font-size: 0.85rem; }
+  .code { white-space: pre; overflow-x: auto; }
+  .outcome b { display: inline-block; min-width: 9em; }
+  pre.mermaid { white-space: pre; overflow-x: auto; }
+  .diagrams { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>System design debrief</h1>
+  <p class="meta">{{DATE}} · {{TITLE}} · {{LENGTH}} · hints: {{HINTS}} · curveball: {{CURVEBALL}}</p>
+  <p class="note">Levels are rubric judgements against written anchors, each backed by a quote from
+  the round. They are not scores, and there is no hire verdict.</p>
+
+  <h2>Interviewers' notes</h2>
+  <div class="card">
+    {{NOTES}}
+  </div>
+
+  <h2>Coverage</h2>
+  <div class="card"><p>{{COVERAGE_LINE}}</p>
+    <p><b>Observability:</b> {{OBSERVABILITY}}</p>
+    <p><b>Scaling:</b> {{SCALING}}</p></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Hidden requirement</th><th>You</th></tr></thead>
+    <tbody>{{HIDDEN_ROWS}}</tbody></table></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Must cover</th><th>Axis</th><th>You</th></tr></thead>
+    <tbody>{{MUST_ROWS}}</tbody></table></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Component</th><th>Your choice</th><th>Named?</th></tr></thead>
+    <tbody>{{TECH_ROWS}}</tbody></table></div>
+
+  <h2>At a glance</h2>
+  <div class="card radar">
+    <svg viewBox="-70 10 480 320" role="img" aria-label="Radar of levels on nine system design axes">
+      <polygon class="ring" points="170,140 189,147 200,165 196,185 180,198 160,198 144,185 140,165 151,147"/>
+      <polygon class="ring" points="170,110 209,124 229,160 222,200 191,226 149,226 118,200 111,160 131,124"/>
+      <polygon class="ring" points="170,80 228,101 259,154 248,215 201,255 139,255 92,215 81,154 112,101"/>
+      <polygon class="ring" points="170,50 247,78 288,149 274,230 211,283 129,283 66,230 52,149 93,78"/>
+      <line class="axis" x1="170" y1="170" x2="170" y2="50"/>
+      <line class="axis" x1="170" y1="170" x2="247" y2="78"/>
+      <line class="axis" x1="170" y1="170" x2="288" y2="149"/>
+      <line class="axis" x1="170" y1="170" x2="274" y2="230"/>
+      <line class="axis" x1="170" y1="170" x2="211" y2="283"/>
+      <line class="axis" x1="170" y1="170" x2="129" y2="283"/>
+      <line class="axis" x1="170" y1="170" x2="66" y2="230"/>
+      <line class="axis" x1="170" y1="170" x2="52" y2="149"/>
+      <line class="axis" x1="170" y1="170" x2="93" y2="78"/>
+      <polygon class="candidate" points="{{CANDIDATE_POINTS}}"/>
+      <text x="170" y="32" text-anchor="middle">{{AXIS_1}}</text>
+      <text x="259" y="64" text-anchor="start">{{AXIS_2}}</text>
+      <text x="306" y="146" text-anchor="start">{{AXIS_3}}</text>
+      <text x="290" y="243" text-anchor="start">{{AXIS_4}}</text>
+      <text x="217" y="304" text-anchor="middle">{{AXIS_5}}</text>
+      <text x="123" y="304" text-anchor="middle">{{AXIS_6}}</text>
+      <text x="50" y="243" text-anchor="end">{{AXIS_7}}</text>
+      <text x="34" y="146" text-anchor="end">{{AXIS_8}}</text>
+      <text x="81" y="64" text-anchor="end">{{AXIS_9}}</text>
+    </svg>
+    <div>
+      <p>Rings from the centre: Novice, Developing, Skilled, Expert.</p>
+      <p><b>Strongest:</b> {{STRONGEST}}<br><b>Weakest:</b> {{WEAKEST}}<br><b>Not shown:</b> {{NOT_SHOWN}}</p>
+    </div>
+  </div>
+
+  <h2>Axes and evidence</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Axis</th><th>Level</th><th>Evidence</th><th>To reach the next level</th></tr></thead>
+    <tbody>{{ROWS}}</tbody></table></div>
+
+  <h2>Feedback</h2>
+  <div class="card feedback">
+    <p><i>What landed ({{LANDED_AXIS}}):</i> {{LANDED}}</p>
+    <p><i>Work on ({{WORK_ON_AXIS}}):</i> {{WORK_ON}}</p>
+  </div>
+
+  <h2>Your design and a reference design</h2>
+  <div class="diagrams">
+    <div class="card"><b>Yours, as drawn</b><pre class="mermaid">{{CANDIDATE_MERMAID}}</pre></div>
+    <div class="card"><b>A reference design</b><pre class="mermaid">{{REFERENCE_MERMAID}}</pre>
+      <ul>{{REFERENCE_COMPONENTS}}</ul></div>
+  </div>
+
+  <h2>What a strong answer would have added</h2>
+  <div class="card"><ul>{{ADDITIONS}}</ul><p><b>Common pitfalls for this prompt:</b></p><ul>{{PITFALLS}}</ul></div>
+
+  <h2>Focus for next time</h2>
+  <div class="card">{{FOCUS}}</div>
+
+  <h2>English coaching</h2>
+  <div class="card"><p><b>Filler words:</b> {{FILLERS_WITH_COUNTS}}</p></div>
+
+  <h2>Session record</h2>
+  <p class="note">Save this block and paste it at the start of your next round.</p>
+  <pre>{{SESSION_RECORD}}</pre>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script>
+  try {
+    const dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    mermaid.initialize({ startOnLoad: true, theme: dark ? "dark" : "neutral", securityLevel: "strict" });
+  } catch (e) { /* diagrams stay as text */ }
+</script>
+</body>
+</html>
