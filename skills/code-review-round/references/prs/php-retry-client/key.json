@@ -1,0 +1,194 @@
+{
+  "id": "php-retry-client",
+  "language": "php",
+  "title": "Retry failed payment provider calls with exponential backoff",
+  "issues": [
+    {
+      "id": "retries-non-idempotent-post",
+      "category": "bug",
+      "severity": "high",
+      "file": "src/Provider/RetryingPaymentClient.php",
+      "lines": [
+        53,
+        62
+      ],
+      "issue": "Every method is retried, including POST /charges, and no idempotency key is sent, so a request that reached the provider but timed out or returned 5xx is sent again as a new charge.",
+      "why": "A network error after the provider processed the charge is exactly the case being retried, so customers can be charged two or three times; nothing in the code backs the description's claim that the provider deduplicates.",
+      "fix": "Retry only idempotent methods by default, and for POST generate one Idempotency-Key per logical request (outside the loop) and send it on every attempt, if the provider supports it.",
+      "hints": [
+        "The description says retrying POST is safe. What in this code makes that true?",
+        "Imagine the provider charged the card, then the connection dropped before the response arrived. What happens next?"
+      ]
+    },
+    {
+      "id": "sleep-seconds-not-ms",
+      "category": "bug",
+      "severity": "high",
+      "file": "src/Provider/RetryingPaymentClient.php",
+      "lines": [
+        61,
+        62
+      ],
+      "issue": "sleep() takes seconds, but $delay holds milliseconds, so the first retry waits 200 seconds and the cap allows waits of 5000 seconds.",
+      "why": "A provider blip turns into a checkout request hanging for minutes, tying up PHP workers until the web server or load balancer times out, which is worse than failing fast.",
+      "fix": "Use usleep($delay * 1000) (and add random jitter), or inject a sleeper so the unit is explicit and testable.",
+      "hints": [
+        "Check the unit the variable is in against the unit the function expects.",
+        "Look up PHP's sleep() signature. How long is the first pause with the defaults?"
+      ]
+    },
+    {
+      "id": "retries-client-errors",
+      "category": "bug",
+      "severity": "medium",
+      "file": "src/Provider/RetryingPaymentClient.php",
+      "lines": [
+        66,
+        69
+      ],
+      "issue": "isRetryable() treats every status >= 400 as retryable, so 400, 401, 402 card declines and 422 validation errors are retried.",
+      "why": "Client errors will not change on retry; resending declined charges adds latency, wastes rate limit and can look like card testing to the provider's fraud rules.",
+      "fix": "Retry only network errors (0), 408, 429 (honouring Retry-After) and 5xx such as 502/503/504.",
+      "hints": [
+        "Which error responses could possibly succeed if you send the same request again?",
+        "Think of a declined card. Will the third attempt get a different answer?"
+      ]
+    },
+    {
+      "id": "api-key-logged",
+      "category": "security",
+      "severity": "high",
+      "file": "src/Provider/RetryingPaymentClient.php",
+      "lines": [
+        45,
+        51
+      ],
+      "issue": "The warning log includes the full request headers, which contain 'Authorization: Bearer <api key>'.",
+      "why": "Every failed call writes the live provider secret to log storage, where it is readable by far more people and systems than the secret store, and the PR explicitly ships these logs to dashboards.",
+      "fix": "Drop headers from the log context, or log an allow-list of safe fields; rotate any key already logged.",
+      "hints": [
+        "Logs are a common way for sensitive data to escape. Check what goes into each log call.",
+        "What does $headers contain at this point?"
+      ]
+    },
+    {
+      "id": "tls-verification-disabled",
+      "category": "security",
+      "severity": "high",
+      "file": "src/Provider/CurlTransport.php",
+      "lines": [
+        23,
+        24
+      ],
+      "issue": "CURLOPT_SSL_VERIFYPEER is turned off for all environments to cope with the sandbox's self-signed certificate.",
+      "why": "In production anyone on the network path can impersonate the provider, read the API key and card tokens, and forge charge results.",
+      "fix": "Keep verification on; for the sandbox point CURLOPT_CAINFO at its CA certificate, configured per environment.",
+      "hints": [
+        "This class is described as the production transport. Read every option it sets.",
+        "Would you be comfortable shipping every option this class sets to production as it is?"
+      ]
+    },
+    {
+      "id": "magic-backoff-cap",
+      "category": "readability",
+      "severity": "low",
+      "file": "src/Provider/RetryingPaymentClient.php",
+      "lines": [
+        62,
+        62
+      ],
+      "issue": "The backoff cap is an unnamed literal 5000 with no unit, unlike maxAttempts and baseDelayMs which are named options.",
+      "why": "Readers cannot tell it is milliseconds without reading the README, which makes the seconds/milliseconds mix-up on the line above easy to miss.",
+      "fix": "Promote it to a named constant or constructor option such as MAX_DELAY_MS.",
+      "hints": [
+        "What does 5000 mean, and in what unit?",
+        "Why is this limit treated differently from the other backoff settings?"
+      ]
+    },
+    {
+      "id": "request-does-too-much",
+      "category": "readability",
+      "severity": "low",
+      "file": "src/Provider/RetryingPaymentClient.php",
+      "lines": [
+        26,
+        64
+      ],
+      "issue": "request() builds auth headers, encodes the body, runs the retry loop, decides retryability, logs and decodes the response in one method.",
+      "why": "The retry policy, the part that needs the most scrutiny, is interleaved with HTTP plumbing, so it is hard to see and impossible to test or reuse on its own.",
+      "fix": "Separate a RetryPolicy (shouldRetry, delayFor attempt) from the request building and response decoding.",
+      "hints": [
+        "List the separate responsibilities in request().",
+        "Where would you put a unit test for 'which statuses are retried and how long do we wait'?"
+      ]
+    },
+    {
+      "id": "zero-delay-hides-backoff",
+      "category": "tests",
+      "severity": "medium",
+      "file": "tests/Provider/RetryingPaymentClientTest.php",
+      "lines": [
+        30,
+        30
+      ],
+      "issue": "The test sets baseDelayMs to 0 and the sleep is not injectable, so the backoff timing is never exercised.",
+      "why": "With a real delay the test would have hung for minutes and exposed the seconds/milliseconds bug; with 0 it passes and hides it.",
+      "fix": "Inject a sleeper or clock and assert the sequence of requested delays (e.g. 200, 400 ms).",
+      "hints": [
+        "Which constructor argument did the test change from its default, and why might the author have done that?",
+        "How would you check the backoff without the test actually waiting?"
+      ]
+    },
+    {
+      "id": "happy-path-only-test",
+      "category": "tests",
+      "severity": "medium",
+      "file": "tests/Provider/RetryingPaymentClientTest.php",
+      "lines": [
+        14,
+        34
+      ],
+      "issue": "The only test is eventual success; nothing covers giving up after maxAttempts, not retrying a 4xx, or how many calls the transport received.",
+      "why": "The fake never records calls, so a client that retried forever or retried a 402 decline would still pass.",
+      "fix": "Record calls in the fake and add tests for exhaustion (exception plus exact attempt count), non-retryable 4xx, and that POST is or is not retried.",
+      "hints": [
+        "What should happen when the provider never recovers? Is that tested?",
+        "Can this fake tell you how many times it was called?"
+      ]
+    },
+    {
+      "id": "readme-max-attempts",
+      "category": "docs",
+      "severity": "low",
+      "file": "README.md",
+      "lines": [
+        26,
+        27
+      ],
+      "issue": "The README says maxAttempts is the number of retries after the first attempt, but the code counts total attempts, so the default 3 means 2 retries.",
+      "why": "Operators tuning the setting will get one fewer attempt than they expect, which matters when sizing timeouts against the provider's outage windows.",
+      "fix": "Document it as the total number of attempts including the first, or rename the option to maxRetries and adjust the loop.",
+      "hints": [
+        "Trace the loop with maxAttempts = 3 and a provider that always fails.",
+        "How many times is transport->send called, and how many of those are retries?"
+      ]
+    },
+    {
+      "id": "no-overall-time-budget",
+      "category": "bug",
+      "severity": "medium",
+      "file": "src/Provider/RetryingPaymentClient.php",
+      "lines": [
+        37,
+        63
+      ],
+      "issue": "The retry loop has no overall deadline and no jitter, so the worst case is every attempt's transport timeout plus all the backoff.",
+      "why": "A checkout request can wait far longer than its caller's own timeout, and synchronised retries from many clients hit the provider at the same moments.",
+      "fix": "Pass an overall deadline (or remaining-time budget) and stop retrying when it is spent; add jitter to the backoff.",
+      "hints": [
+        "How long can a single call to request() take in the worst case?",
+        "Who is waiting on this call, and how long are they willing to wait?"
+      ]
+    }
+  ]
+}

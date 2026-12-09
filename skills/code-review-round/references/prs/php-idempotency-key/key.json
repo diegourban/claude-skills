@@ -1,0 +1,147 @@
+{
+  "id": "php-idempotency-key",
+  "language": "php",
+  "title": "Make POST /payments idempotent with an Idempotency-Key",
+  "issues": [
+    {
+      "id": "check-then-insert-race",
+      "category": "bug",
+      "severity": "high",
+      "file": "src/Payments/IdempotentPaymentCreator.php",
+      "lines": [31, 68],
+      "issue": "The key is looked up with a SELECT and inserted later with no transaction, lock or unique constraint, so two concurrent requests with the same key both see no row and both insert a payment.",
+      "why": "Concurrent retries are exactly the case idempotency keys exist for, so the duplicate payments this PR is meant to stop still happen under load; autocommit makes each statement atomic, not the pair.",
+      "fix": "Add a UNIQUE (merchant_id, idempotency_key) constraint, insert first and on a duplicate-key error read back and return the existing row (or wrap lookup + insert in a transaction with SELECT ... FOR UPDATE).",
+      "hints": [
+        "Picture two identical requests arriving at the same millisecond. Walk through what each one sees.",
+        "What in the database, rather than in PHP, stops a second row with the same key from being written?"
+      ]
+    },
+    {
+      "id": "key-not-scoped-to-merchant",
+      "category": "security",
+      "severity": "high",
+      "file": "src/Payments/IdempotentPaymentCreator.php",
+      "lines": [73, 77],
+      "issue": "The lookup filters only on idempotency_key, not merchant_id, so a merchant who reuses a key another merchant already used gets that other merchant's payment back.",
+      "why": "Keys are client-chosen (often 'order-1' style), so collisions across merchants are realistic; it leaks another tenant's payment data and silently skips creating the caller's payment.",
+      "fix": "Pass $merchantId into the lookup and filter on merchant_id AND idempotency_key, and make the unique constraint cover both columns.",
+      "hints": [
+        "Who chooses the value of the Idempotency-Key header, and how unique is it really?",
+        "Two different merchants both send key 'order-1'. What does the second one get back?"
+      ]
+    },
+    {
+      "id": "sql-interpolation",
+      "category": "security",
+      "severity": "high",
+      "file": "src/Payments/IdempotentPaymentCreator.php",
+      "lines": [75, 77],
+      "issue": "The Idempotency-Key header value is interpolated straight into the SELECT string instead of being bound as a parameter.",
+      "why": "The header is attacker-controlled and only its length is checked, so a key like x' OR '1'='1 returns an arbitrary payment and other payloads can read or probe the table: SQL injection.",
+      "fix": "Use a prepared statement with placeholders (WHERE merchant_id = :merchant AND idempotency_key = :key), as the INSERT already does.",
+      "hints": [
+        "Compare how the INSERT and the SELECT get their values into the SQL.",
+        "Where does $idempotencyKey come from, and what characters can it contain?"
+      ]
+    },
+    {
+      "id": "float-amount-truncation",
+      "category": "bug",
+      "severity": "medium",
+      "file": "src/Payments/IdempotentPaymentCreator.php",
+      "lines": [36, 36],
+      "issue": "The amount is converted with (int) ($amount * 100), which does float arithmetic and then truncates, so '19.99' becomes 1998 cents; the hard-coded 100 is also wrong for zero- and three-decimal currencies.",
+      "why": "Customers are charged a cent less on many common amounts and JPY or KWD amounts are scaled wrongly; the test only uses 25.00, which happens to be exact.",
+      "fix": "Parse the decimal string without floats (or accept minor units from the client), and look up the minor-unit exponent per currency instead of assuming 100.",
+      "hints": [
+        "Try the README's own example amount through this line by hand, in binary floating point.",
+        "What does casting 1998.9999999 to int give, and is every currency in cents?"
+      ]
+    },
+    {
+      "id": "replay-ignores-payload",
+      "category": "bug",
+      "severity": "medium",
+      "file": "src/Payments/IdempotentPaymentCreator.php",
+      "lines": [31, 34],
+      "issue": "A replay returns the stored payment without checking that the new request matches it, so the same key sent with a different amount or currency silently returns the old payment.",
+      "why": "A client bug that reuses a key for a new order gets a success response for a payment that was never created, which is hard to detect and reconcile.",
+      "fix": "Store a hash of the request body with the key and return a 409/422 conflict when a replay's payload differs.",
+      "hints": [
+        "What should happen when the same key arrives with a different amount?",
+        "Look at what is compared before 'replayed' => true is returned."
+      ]
+    },
+    {
+      "id": "find-or-fail-misnamed",
+      "category": "readability",
+      "severity": "low",
+      "file": "src/Payments/IdempotentPaymentCreator.php",
+      "lines": [73, 73],
+      "issue": "findOrFail() never fails; it returns null when no row exists.",
+      "why": "By convention 'OrFail' means it throws on a miss, so readers expect the null check at the call site to be dead code and may remove it.",
+      "fix": "Rename it to findByKey() (or findExisting()) to match its nullable return.",
+      "hints": [
+        "Read the private method's name, then read what it returns on a miss.",
+        "What would most PHP developers expect a method ending in 'OrFail' to do?"
+      ]
+    },
+    {
+      "id": "long-create-method",
+      "category": "readability",
+      "severity": "low",
+      "file": "src/Payments/IdempotentPaymentCreator.php",
+      "lines": [22, 71],
+      "issue": "create() mixes key validation, request validation, amount conversion, row building and persistence in one 50-line method.",
+      "why": "The idempotency logic, the part reviewers most need to reason about, is buried among input checks, and each concern cannot be tested on its own.",
+      "fix": "Extract request validation and amount parsing into a small value object or helper so create() reads as lookup, insert, return.",
+      "hints": [
+        "Try to describe create() in one sentence without using 'and'.",
+        "Which lines would you lift out so the idempotency flow fits on one screen?"
+      ]
+    },
+    {
+      "id": "replay-test-asserts-nothing",
+      "category": "tests",
+      "severity": "medium",
+      "file": "tests/Payments/IdempotentPaymentCreatorTest.php",
+      "lines": [34, 40],
+      "issue": "The replay test only asserts the second payment is non-empty, which is also true if a duplicate payment was created.",
+      "why": "The core behaviour of the PR (same payment back, replayed true, one row in the table) is not checked, so a regression that creates duplicates still passes.",
+      "fix": "Assert $second['replayed'] is true, the two payment ids are identical, and the table holds exactly one row for the key.",
+      "hints": [
+        "Would this test still pass if create() ignored the key entirely?",
+        "What three facts prove a replay happened rather than a second insert?"
+      ]
+    },
+    {
+      "id": "missing-edge-case-tests",
+      "category": "tests",
+      "severity": "medium",
+      "file": "tests/Payments/IdempotentPaymentCreatorTest.php",
+      "lines": [25, 32],
+      "issue": "Only the happy path is covered: no test for a non-round amount like 19.99, the same key from two merchants, a replay with a different payload, or a key containing a quote.",
+      "why": "Each of those cases would have exposed a real defect in this PR; 25.00 is one of the amounts where float truncation happens to work.",
+      "fix": "Add data-provider cases for awkward amounts, a cross-merchant key collision test, a conflicting-payload test and a key with SQL metacharacters.",
+      "hints": [
+        "Pick inputs designed to break the code rather than to pass.",
+        "Which test inputs would a hostile or careless client send?"
+      ]
+    },
+    {
+      "id": "readme-argument-order",
+      "category": "docs",
+      "severity": "low",
+      "file": "README.md",
+      "lines": [13, 17],
+      "issue": "The usage example calls create($idempotencyKey, $merchantId, ...) but the signature is create($merchantId, $idempotencyKey, ...).",
+      "why": "Both are strings, so copying the example compiles and runs, storing the key as the merchant id and vice versa.",
+      "fix": "Swap the arguments in the example, or use named arguments (merchantId:, idempotencyKey:) in both docs and callers.",
+      "hints": [
+        "Put the README example next to the method signature.",
+        "Would PHP's type checks catch a mistake here?"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,177 @@
+{
+  "id": "java-settlement-import",
+  "language": "java",
+  "title": "Import daily settlement CSV into the settlements table",
+  "issues": [
+    {
+      "id": "last-row-dropped",
+      "category": "bug",
+      "severity": "high",
+      "file": "src/main/java/com/example/settlement/SettlementCsvParser.java",
+      "lines": [
+        24,
+        25
+      ],
+      "issue": "The loop stops at lines.size() - 1 to skip a 'trailing newline', but Files.readAllLines never returns an empty last line, so the final settlement row is silently dropped.",
+      "why": "Every import loses one real settlement, so reconciliation is always short by a row and nobody gets an error.",
+      "fix": "Loop to i < lines.size() and skip blank lines explicitly if the file may contain them.",
+      "hints": [
+        "Check the loop bounds against what readAllLines actually returns.",
+        "How many rows come back from a file with a header and one data row?"
+      ]
+    },
+    {
+      "id": "naive-csv-split",
+      "category": "bug",
+      "severity": "high",
+      "file": "src/main/java/com/example/settlement/SettlementCsvParser.java",
+      "lines": [
+        26,
+        26
+      ],
+      "issue": "Each line is split on every comma, which breaks quoted fields such as \"Harbour Books, Ltd\".",
+      "why": "A merchant name containing a comma shifts every later column, so the row either throws NumberFormatException and aborts the import or stores wrong amounts.",
+      "fix": "Use a real CSV parser (or a quote-aware splitter) that honours RFC 4180 quoting, and reject rows with the wrong column count.",
+      "hints": [
+        "Think about which column is free text written by humans.",
+        "Which kinds of merchant names would this line treat differently from the rest?"
+      ]
+    },
+    {
+      "id": "jdbc-resources-leak",
+      "category": "bug",
+      "severity": "medium",
+      "file": "src/main/java/com/example/settlement/SettlementRepository.java",
+      "lines": [
+        17,
+        18
+      ],
+      "issue": "Neither the Connection nor the Statement is ever closed, contrary to the PR description's claim that the pool closes them.",
+      "why": "Each saved row borrows a pooled connection that never goes back, so a file larger than the pool size exhausts it and the import (and anything sharing the pool) hangs.",
+      "fix": "Wrap the Connection and statement in try-with-resources, and ideally reuse one connection and a batched insert for the whole file inside a transaction.",
+      "hints": [
+        "The description says something about cleanup. Check it.",
+        "Who returns the connection to the pool after save() finishes?"
+      ]
+    },
+    {
+      "id": "sql-injection",
+      "category": "security",
+      "severity": "high",
+      "file": "src/main/java/com/example/settlement/SettlementRepository.java",
+      "lines": [
+        19,
+        22
+      ],
+      "issue": "The INSERT is built by concatenating CSV values, including the free-text merchant name, into the SQL string.",
+      "why": "The file comes from outside the system; a name like O'Brien breaks the import and a crafted one can run arbitrary SQL.",
+      "fix": "Use a PreparedStatement with ? placeholders and setString / setBigDecimal / setObject for each column.",
+      "hints": [
+        "Where does each value in that SQL string originate?",
+        "Who controls the merchant name, and how does it reach the database?"
+      ]
+    },
+    {
+      "id": "boolean-store-flag",
+      "category": "readability",
+      "severity": "medium",
+      "file": "src/main/java/com/example/settlement/SettlementCsvParser.java",
+      "lines": [
+        21,
+        21
+      ],
+      "issue": "parse takes a boolean store flag, so a class named parser also does persistence depending on a bare true/false at the call site.",
+      "why": "parse(file, true) does not say it writes to the database, and mixing parsing with storage is why the tests need a null repository.",
+      "fix": "Make parse return rows only, and add a separate importer (or repository.saveAll) that the caller invokes to store them.",
+      "hints": [
+        "Read the call site in the README without looking at the signature.",
+        "How many responsibilities does the parser class have?"
+      ]
+    },
+    {
+      "id": "magic-column-indexes",
+      "category": "readability",
+      "severity": "low",
+      "file": "src/main/java/com/example/settlement/SettlementCsvParser.java",
+      "lines": [
+        27,
+        34
+      ],
+      "issue": "Columns are read by bare positions cols[0] to cols[6] with nothing tying them to the header names.",
+      "why": "The mapping is easy to get wrong (the README already lists fee and net in the other order) and breaks silently if the acquirer reorders columns.",
+      "fix": "Name the indexes as constants, or better, resolve them from the header row and fail if an expected column is missing.",
+      "hints": [
+        "Could you tell which index is the fee without opening the README?",
+        "What happens if the acquirer adds a column in the middle?"
+      ]
+    },
+    {
+      "id": "test-asserts-the-bug",
+      "category": "tests",
+      "severity": "medium",
+      "file": "src/test/java/com/example/settlement/SettlementCsvParserTest.java",
+      "lines": [
+        21,
+        26
+      ],
+      "issue": "parsesEveryDataRow writes two data rows and asserts that one row comes back.",
+      "why": "The test was adjusted to the off-by-one instead of catching it, so it now guarantees the last row is dropped.",
+      "fix": "Assert 2 rows and check field values; add tests for a quoted merchant name containing a comma and for a single-row file.",
+      "hints": [
+        "Count the data rows in the fixture, then read the assertion.",
+        "Does the test name agree with its expected value?"
+      ]
+    },
+    {
+      "id": "test-without-assertion",
+      "category": "tests",
+      "severity": "low",
+      "file": "src/test/java/com/example/settlement/SettlementCsvParserTest.java",
+      "lines": [
+        30,
+        35
+      ],
+      "issue": "parsesSettlementDates calls parse and asserts nothing.",
+      "why": "It only proves no exception was thrown; it never checks a date was read, and with the dropped last row it is not even looking at st_004.",
+      "fix": "Assert settledOn (and the amounts) of each returned row.",
+      "hints": [
+        "For each test, ask what would make it fail.",
+        "Which value does the dates test check?"
+      ]
+    },
+    {
+      "id": "readme-column-order",
+      "category": "docs",
+      "severity": "medium",
+      "file": "README.md",
+      "lines": [
+        15,
+        16
+      ],
+      "issue": "The README lists net before fee, but the parser reads column 4 as fee and column 5 as net.",
+      "why": "Anyone producing or checking a file from the README swaps fee and net, and the import stores them in the wrong columns without any error.",
+      "fix": "List the columns in the order the code reads them (gross, fee, net), matching the header row in the test.",
+      "hints": [
+        "Compare the README table with the constructor arguments in the parser.",
+        "Which column does the parser treat as the fee?"
+      ]
+    },
+    {
+      "id": "no-transaction-or-dedup",
+      "category": "bug",
+      "severity": "medium",
+      "file": "src/main/java/com/example/settlement/SettlementRepository.java",
+      "lines": [
+        16,
+        23
+      ],
+      "issue": "Each row is saved on its own with no transaction and nothing unique on settlement_id.",
+      "why": "A failure halfway through leaves a partial import, and re-running the job after it inserts duplicate settlement rows.",
+      "fix": "Import the file in one transaction (or in batches with a recorded checkpoint) and add a unique constraint on settlement_id with an upsert or skip on conflict.",
+      "hints": [
+        "What state is the table in if the job fails partway through the file?",
+        "What happens when someone re-runs the job after that?"
+      ]
+    }
+  ]
+}
