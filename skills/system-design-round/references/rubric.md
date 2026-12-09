@@ -37,21 +37,30 @@ the radar and the record are computed by `scripts/report.py`, whose selftest pin
 
 Each prompt's JSON block (`references/prompts.md`) lists `hidden` requirements and `must_cover` items.
 During the round the model records each hidden requirement revealed (only after a question reached it)
-and marks each must-cover item `covered`, `covered_probe` (after an interviewer question or hint) or
-`missed`. Two fixed checklists come from the round's own expectations:
+and marks each must-cover item `covered` (raised unprompted, or in answer to a general question),
+`covered_probe` (only after a question or hint aimed at that item), `partial` (part of it, e.g. a queue
+without retries) or `missed`. Three fixed checklists come from the round's own expectations:
 
 - **Observability four:** `logging`, `metrics`, `tracing`, `alerting` (with SLOs and runbooks).
 - **Scaling five:** `vertical-horizontal`, `caching`, `load-balancing`, `replication`, `partitioning`.
+- **Requirements three:** `estimate` (back-of-envelope load and storage derived by the candidate),
+  `availability` and `latency` (targets or deadlines settled in the requirements phase).
 
-Caps (applied after rating; `covered_probe` counts half):
+Caps (applied after rating; `covered_probe` and `partial` count half):
 
-- **requirements:** no hidden requirement uncovered: Novice; fewer than half: at most Developing.
+- **requirements:** no hidden requirement uncovered: Novice; fewer than half: at most Developing; under
+  two points on the requirements three: at most Developing.
 - **Each axis with must-cover items:** none covered: Novice; any `key` item not `covered` outright: at
   most Developing.
 - **observability:** none of the four: Novice; fewer than four covered outright: at most Developing.
 - **scalability:** also at most Developing with fewer than three of the scaling five.
 - **tradeoffs:** at most Developing when fewer than half the components in the technology table are
   named with a reason.
+
+## Contributions that show two axes
+
+A contribution can rate a second axis with `also`. Give each axis its own level (`also: {"security":
+"S"}`) unless the same level genuinely holds for both; a string or list repeats the level.
 
 ## Hints and the technology probe
 

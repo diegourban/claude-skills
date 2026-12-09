@@ -10,8 +10,9 @@ report section quoted.
 session.json` reports no failures, and the report was produced by `report.py build`. That guarantees:
 name prefixes and first-turn role tags; short turns with one question; no praise or verdict in
 character; hidden requirements revealed only after a question reached them; hints only after a request
-or four turns without progress; every generic component probed exactly once; every planned probe and
-the curveball delivered; the phases in order; screenshot checkpoints (or the voice diagram); the setup
+or four turns without progress; every generic component probed exactly once; every planned probe, the
+curveball and a time check delivered; the phases in order, `api` included; screenshot checkpoints in
+screenshots mode and the final diagram in both modes; the setup
 and summary recorded, the summary stating the key coverage and matching `score`; notes, feedback, three
 additions and three focus points present; verbatim quotes; caps, levels, the radar and the record
 follow the rubric.
@@ -24,7 +25,8 @@ follow the rubric.
 - [ ] Each interviewer stayed in their area (Leslie: requirements, API and data, consistency; Dennis: scale, failure, security, observability).
 
 ## Ratings
-- [ ] Coverage marks are honest: `covered` only when the candidate raised the point unprompted; `covered_probe` after a direct question or hint.
+- [ ] Coverage marks are honest: `covered` when raised unprompted or in answer to a general question; `covered_probe` only after a question or hint aimed at that item; `partial` for part of it.
+- [ ] Hidden facts were stated as constraints and the candidate derived load and storage; `also` levels match what each axis actually showed.
 - [ ] The technology table matches the transcript: `named_reason` only when a reason was given.
 - [ ] Each contribution's level matches the anchors for what was actually said.
 

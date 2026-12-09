@@ -9,6 +9,8 @@ the script derives caps, levels, picks, the radar and the record.
   "date": "2026-12-09",
   "prompt": "webhook-delivery",
   "plan": {"length": "full", "deep_dive_opens": "Dennis", "probes": [{"n": 1, "by": "Dennis", "angle": "..."}], "curveball": "..."},
+  "mode": "screenshots",
+  "requirements_checklist": {"estimate": "covered", "availability": "covered", "latency": "covered_probe"},
   "company": "optional: the company the user named, only so check keeps it out of the record",
   "setup": "System design round ready: about 75 minutes, Excalidraw with screenshots. ...",
   "summary": "3 of 4 key items covered. Strongest: reliability. Weakest: observability. Type report ...",
@@ -41,10 +43,13 @@ Fields:
 
 - `prompt`: a bank id. `plan`: the `report.py plan` output, unchanged.
 - `contributions`: one per rated contribution. `key` is any axis except `communication` (rated once in
-  `communication`); `also` adds axes; `level` is `N`, `D`, `S` or `E`; `flag: damaging` for a clearly
+  `communication`); `also` adds axes, as a dict of axis to level (or a string or list when the same
+  level holds); `level` is `N`, `D`, `S` or `E`; `flag: damaging` for a clearly
   wrong claim; `topic` groups contributions for the "later weaker" rule.
-- `must_cover`, `observability`, `scaling`: id to `covered`, `covered_probe` or `missed` (absent is
-  missed). Only ids from the prompt's `must_cover`, the observability four and the scaling five.
+- `mode`: `screenshots` (needs checkpoints `hld` and `final`) or `voice`; `candidate_mermaid` is needed
+  in both, as the final design for the report.
+- `must_cover`, `observability`, `scaling`, `requirements_checklist`: id to `covered`, `covered_probe`,
+  `partial` or `missed` (absent is missed). Only ids from the prompt's `must_cover`, the observability four and the scaling five.
 - `technology`: every component the candidate placed, with their `choice` and `status` (`generic`,
   `named`, `named_reason`).
 - `checkpoints`: one per screenshot, with its `phase` (`hld`, `final`, or another phase) and a line on
@@ -53,5 +58,5 @@ Fields:
   `evaluate`, `questions`). Candidate turns carry `unlocks` (hidden ids their question reached),
   `generic` (components named without a technology) and `progress: false` when stuck. Interviewer turns
   carry `kind` (`intro`, `question`, `answer`, `hint`, `tech_probe` with `component`, `probe` with
-  `probe: <n>`, `curveball`) and `reveals` (a hidden id).
+  `probe: <n>`, `curveball`, `time_check`) and `reveals` (a hidden id or a list of them).
 - Never put contact details or the company name in the focus points or the record.

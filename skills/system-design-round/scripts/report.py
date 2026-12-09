@@ -48,10 +48,16 @@ RADAR = [
 ]
 OBSERVABILITY = ["logging", "metrics", "tracing", "alerting"]
 SCALING = ["vertical-horizontal", "caching", "load-balancing", "replication", "partitioning"]
+REQS = ["estimate", "availability", "latency"]  # back-of-envelope numbers; availability and latency or deadline targets
 PHASES = ["clarify", "api", "hld", "deep", "observability", "evaluate", "questions"]
-CURVEBALLS = ["a full outage of one region or availability zone", "ten times the usual traffic on a peak sales day",
-              "a downstream provider that is down for an hour", "a storm of duplicate events from upstream",
-              "the main database's primary fails over in the middle of the day"]
+CURVEBALLS = {
+    "online": ["a full outage of one region or availability zone", "ten times the usual traffic on a peak sales day",
+               "a downstream provider that is down for an hour", "a storm of duplicate events from upstream",
+               "the main database's primary fails over in the middle of the day"],
+    "batch": ["the input for one day arrives twice, hours apart", "the job's input is ten times its usual size",
+              "the job dies two-thirds of the way through", "an upstream correction arrives days after the run",
+              "the database's primary fails over while the job is writing"],
+}
 BUDGETS = {"full": {"clarify": 6, "api": 5, "hld": 7, "deep": 12, "observability": 3, "evaluate": 3, "questions": 2},
            "short": {"clarify": 4, "api": 3, "hld": 5, "deep": 6, "observability": 2, "evaluate": 2, "questions": 1}}
 STALL_TURNS = 4
@@ -59,11 +65,14 @@ FILLERS = ["basically", "actually", "literally", "you know", "i mean", "kind of"
 PRAISE = re.compile(r"\b(great (answer|design|point|idea)|excellent|perfect|spot on|nailed it|impressive|love (it|that))\b", re.I)
 VERDICT_WORDS = re.compile(r"\b(you('ll| will)? (advance|be rejected|move forward|pass this|fail this)|move you forward|"
                            r"next round|(would|will|we'd) hire|hiring decision|verdict|you passed|you failed|your score)\b", re.I)
+# A compound question; a bare ", and why?" tail is the technology probe and is allowed.
 COMPOUND = re.compile(r"\b(what|how|why|who|which|when|where|do|does|did|is|are|can|could|would|should)\b[^?.!]*,"
-                      r"\s+and (what|how|why|who|which|when|where)\b[^?]*\?", re.I)
+                      r"\s+and (?:(?:what|how|who|which|when|where)\b[^?]*|why\b[^?]+)\?", re.I)
 SENTENCE_END = re.compile(r"[.!?]+(?=\s|$)")
+ABBREVIATIONS = re.compile(r"\b(e\.g|i\.e|etc|vs|approx)\.", re.I)
 QUESTION_MARK = re.compile(r"\?(?=\s|$|[\"')\]])")
-HINT_REQUEST = re.compile(r"\b(hint|nudge|stuck)\b", re.I)
+HINT_REQUEST = re.compile(r"\b(hint|nudge|i'?m stuck|i am stuck)\b", re.I)
+STATUSES = ("covered", "covered_probe", "partial", "missed")
 
 
 def idx(level):
@@ -125,13 +134,17 @@ def plan(pid, short=False, seed=None):
     while len(probes) < n and (a or b):  # alternate interviewers, starting with the one who opens
         src, who = (a, first) if len(probes) % 2 == 0 and a else ((b, second) if b else (a, first))
         probes.append({"n": len(probes) + 1, "by": who, "angle": src.pop()})
-    curveball = rng.choice(CURVEBALLS + p.get("curveballs", []))
+    curveball = rng.choice(CURVEBALLS[p.get("kind", "online")] + p.get("curveballs", []))
     length = "short" if short else "full"
     return {"seed": seed, "prompt": pid, "length": length, "deep_dive_opens": first, "probes": probes,
             "curveball": curveball, "budgets": BUDGETS[length]}
 
 
 # ---------- scoring ----------
+
+def as_list(x):
+    return [] if x is None else ([x] if isinstance(x, str) else list(x))
+
 
 def effective(c):
     return "N" if c.get("flag") == "damaging" else c["level"]
@@ -160,14 +173,22 @@ def status_map(given, ids, what):
     out = {}
     for i in ids:
         st = given.get(i, "missed")
-        if st not in ("covered", "covered_probe", "missed"):
-            raise SystemExit(f"{what} {i}: status must be covered, covered_probe or missed")
+        if st not in STATUSES:
+            raise SystemExit(f"{what} {i}: status must be one of {', '.join(STATUSES)}")
         out[i] = st
     return out
 
 
 def points(statuses):
-    return sum(1 if v == "covered" else 0.5 if v == "covered_probe" else 0 for v in statuses)
+    return sum(1 if v == "covered" else 0.5 if v in ("covered_probe", "partial") else 0 for v in statuses)
+
+
+def also_levels(c):
+    """`also` adds axes: a string or list repeats the level; a dict gives each axis its own level."""
+    a = c.get("also", [])
+    if isinstance(a, dict):
+        return dict(a)
+    return {k: c["level"] for k in ([a] if isinstance(a, str) else a)}
 
 
 def score(s):
@@ -176,12 +197,12 @@ def score(s):
         raise SystemExit(f"unknown prompt {s['prompt']!r}")
     by_key = {}
     for c in s.get("contributions", []):
-        if c.get("level") not in LEVELS:
-            raise SystemExit(f"contribution level must be one of N, D, S, E, got {c.get('level')!r}")
-        for k in [c["key"]] + ([c["also"]] if isinstance(c.get("also"), str) else list(c.get("also", []))):
+        for k, lvl in [(c["key"], c.get("level"))] + list(also_levels(c).items()):
+            if lvl not in LEVELS:
+                raise SystemExit(f"contribution level must be one of N, D, S, E, got {lvl!r}")
             if k not in AXES or k == "communication":
                 raise SystemExit(f"contribution key must be one of {AXES[:-1]}, got {k!r}")
-            by_key.setdefault(k, []).append(c)
+            by_key.setdefault(k, []).append(dict(c, level=lvl))
     if s.get("communication", "n/o") not in set(LEVELS) | {"n/o"}:
         raise SystemExit("communication must be N, D, S, E or n/o")
     levels = {k: assign(by_key.get(k, [])) for k in AXES[:-1]}
@@ -189,7 +210,8 @@ def score(s):
 
     turns = s.get("transcript", [])
     hidden_ids = [h["id"] for h in p["hidden"]]
-    revealed = [h for h in hidden_ids if any(t.get("reveals") == h for t in turns)]
+    revealed = [h for h in hidden_ids if any(h in as_list(t.get("reveals")) for t in turns)]
+    reqs = status_map(s.get("requirements_checklist", {}), REQS, "requirements_checklist")
     must = status_map(s.get("must_cover", {}), [m["id"] for m in p["must_cover"]], "must_cover")
     obs = status_map(s.get("observability", {}), OBSERVABILITY, "observability")
     scal = status_map(s.get("scaling", {}), SCALING, "scaling")
@@ -198,32 +220,38 @@ def score(s):
         if t.get("status") not in ("generic", "named", "named_reason"):
             raise SystemExit(f"technology {t.get('component')!r}: status must be generic, named or named_reason")
 
-    def cap(axis, to):
-        base = levels[axis] if levels[axis] != "n/o" else "N"
-        levels[axis] = min(base, to, key=idx)
-
     caps = {}
+
+    def cap(axis, to, why):
+        base = levels[axis] if levels[axis] != "n/o" else "N"
+        new = min(base, to, key=idx)
+        if new != levels[axis]:  # only note a cap that changed something
+            caps.setdefault(axis, why)
+        levels[axis] = new
+
     if not revealed:
-        cap("requirements", "N"); caps["requirements"] = "no hidden requirement uncovered"
+        cap("requirements", "N", "no hidden requirement uncovered")
     elif len(revealed) * 2 < len(hidden_ids):
-        cap("requirements", "D"); caps["requirements"] = "fewer than half the hidden requirements uncovered"
+        cap("requirements", "D", "fewer than half the hidden requirements uncovered")
     for axis in AXES[:-1]:
         items = [m for m in p["must_cover"] if m["axis"] == axis]
         if not items:
             continue
         if points(must[m["id"]] for m in items) == 0:
-            cap(axis, "N"); caps[axis] = "no must-cover item covered"
+            cap(axis, "N", "no must-cover item covered")
         elif any(m["key"] and must[m["id"]] != "covered" for m in items):
-            cap(axis, "D"); caps.setdefault(axis, "a key item missed or covered only after a probe")
+            cap(axis, "D", "a key item missed, partial or covered only after a probe")
     covered_obs = sum(v == "covered" for v in obs.values())
     if points(obs.values()) == 0:
-        cap("observability", "N"); caps["observability"] = "none of logging, metrics, tracing, alerting"
+        cap("observability", "N", "none of logging, metrics, tracing, alerting")
     elif covered_obs < 4:
-        cap("observability", "D"); caps["observability"] = f"{covered_obs} of the observability four covered unprompted"
-    if sum(v != "missed" for v in scal.values()) < 3:
-        cap("scalability", "D"); caps.setdefault("scalability", "fewer than three of the scaling five")
+        cap("observability", "D", f"{covered_obs} of the observability four covered unprompted")
+    if points(scal.values()) < 3:
+        cap("scalability", "D", "fewer than three of the scaling five")
     if tech and sum(t["status"] == "named_reason" for t in tech) * 2 < len(tech):
-        cap("tradeoffs", "D"); caps.setdefault("tradeoffs", "fewer than half the components named with a reason")
+        cap("tradeoffs", "D", "fewer than half the components named with a reason")
+    if points(reqs.values()) < 2:
+        cap("requirements", "D", "estimates, availability and latency targets mostly unsettled")
 
     shown = [k for k in AXES if levels[k] != "n/o"]
     flat = len(shown) > 1 and len({levels[k] for k in shown}) == 1
@@ -237,7 +265,7 @@ def score(s):
         "feedback": {"landed": landed, "work_on": work_on},
         "hidden": {"revealed": revealed, "total": len(hidden_ids)},
         "must_cover": must, "key_covered": sum(must[i] == "covered" for i in key_items), "key_total": len(key_items),
-        "observability": obs, "scaling": scal, "technology": tech,
+        "observability": obs, "scaling": scal, "technology": tech, "requirements_checklist": reqs,
         "hints": sum(1 for t in turns if t.get("kind") == "hint"),
         "candidate_points": " ".join(RADAR[i][idx(levels[k])] for i, k in enumerate(AXES) if levels[k] != "n/o"),
         "not_shown": [k for k in AXES if levels[k] == "n/o"],
@@ -256,15 +284,15 @@ def fillers(s):
 
 def record(s, out):
     focus = " ".join(f"{i}) {f}" for i, f in enumerate(s.get("focus", []), 1))
-    obs_n = sum(v != "missed" for v in out["observability"].values())
-    scal_n = sum(v != "missed" for v in out["scaling"].values())
+    obs_n = points(out["observability"].values())
+    scal_n = points(out["scaling"].values())
     return "\n".join([
         "system-design-round record v1",
         f"date: {s['date']} | prompt: {out['prompt']} | length: {s.get('plan', {}).get('length', 'full')} | "
-        f"hints: {out['hints']} | mode: {'screenshots' if s.get('checkpoints') else 'voice (mermaid)'}",
+        f"hints: {out['hints']} | mode: {s.get('mode', '-')}",
         "levels: " + " ".join(f"{k}={out['levels'][k]}" for k in AXES),
         f"coverage: hidden={len(out['hidden']['revealed'])}/{out['hidden']['total']} key={out['key_covered']}/{out['key_total']} "
-        f"observability={obs_n}/4 scaling={scal_n}/5",
+        f"observability={obs_n:g}/4 scaling={scal_n:g}/5 requirements-checklist={points(out['requirements_checklist'].values()):g}/3",
         f"focus: {focus}",
     ])
 
@@ -282,7 +310,7 @@ def check(s):
     first_turn = {}
     unlocked, asked_hint, stalled = set(), False, 0
     generic_seen, probed = set(), set()
-    probes_done, curveball_done, phases = set(), False, []
+    probes_done, curveball_done, phases, time_checked = set(), False, [], False
     for n, t in enumerate(turns, 1):
         sp, text, kind = t.get("speaker"), t.get("text", ""), t.get("kind", "question")
         ph = t.get("phase")
@@ -291,7 +319,7 @@ def check(s):
         elif ph and (not phases or phases[-1] != ph):
             phases.append(ph)
         if sp == "candidate":
-            unlocked |= set(t.get("unlocks", []))
+            unlocked |= set(as_list(t.get("unlocks")))
             asked_hint = asked_hint or bool(HINT_REQUEST.search(text))
             stalled = 0 if t.get("progress", True) else stalled + 1
             generic_seen |= set(t.get("generic", []))
@@ -305,14 +333,15 @@ def check(s):
                 fails.append(f"turn {n}: {sp}'s first turn needs a role tag ('{sp} here, <role>.')")
         elif not text.startswith(f"{sp} here."):
             fails.append(f"turn {n}: does not start with '{sp} here.'")
-        if len([x for x in SENTENCE_END.split(text) if x.strip()]) > (5 if kind in ("intro", "answer", "curveball") else 3):
+        if len([x for x in SENTENCE_END.split(ABBREVIATIONS.sub("", text)) if x.strip()]) > (5 if kind in ("intro", "answer", "curveball") else 3):
             fails.append(f"turn {n}: turn too long")
         if len(QUESTION_MARK.findall(text)) > 1 or COMPOUND.search(text):
             fails.append(f"turn {n}: more than one question in a turn")
         if PRAISE.search(text) or VERDICT_WORDS.search(text):
             fails.append(f"turn {n}: praise or a verdict in character")
-        if t.get("reveals") and t["reveals"] not in unlocked:
-            fails.append(f"turn {n}: reveals {t['reveals']!r} before a question reached it")
+        for h in as_list(t.get("reveals")):
+            if h not in unlocked:
+                fails.append(f"turn {n}: reveals {h!r} before a question reached it")
         if kind == "hint":
             if not (asked_hint or stalled >= STALL_TURNS):
                 fails.append(f"turn {n}: hint without a request or {STALL_TURNS} turns without progress")
@@ -326,6 +355,8 @@ def check(s):
             probes_done.add(t.get("probe"))
         if kind == "curveball":
             curveball_done = True
+        if kind == "time_check":
+            time_checked = True
     pl = s.get("plan", {})
     if turns:
         missing = [q["n"] for q in pl.get("probes", []) if q["n"] not in probes_done]
@@ -339,12 +370,19 @@ def check(s):
         got = [x for x in phases if x in need]
         if [x for x in need if x in got] != list(dict.fromkeys(got)):
             fails.append(f"phases out of order: {list(dict.fromkeys(phases))}")
-        for x in ("clarify", "hld", "deep", "observability", "questions"):
+        for x in ("clarify", "api", "hld", "deep", "observability", "questions"):
             if x not in phases:
                 fails.append(f"phase {x!r} never happened")
+        if not time_checked:
+            fails.append("no time check in character (kind: time_check)")
+        mode = s.get("mode")
         cps = {c.get("phase") for c in s.get("checkpoints", [])}
-        if not s.get("candidate_mermaid") and not {"hld", "final"} <= cps:
-            fails.append("checkpoints: a screenshot after the high-level design and one at the end (or candidate_mermaid in voice mode)")
+        if mode not in ("screenshots", "voice"):
+            fails.append("mode: must be screenshots or voice")
+        elif mode == "screenshots" and not {"hld", "final"} <= cps:
+            fails.append("checkpoints: screenshots mode needs one after the high-level design and one at the end")
+        if not s.get("candidate_mermaid"):
+            fails.append("candidate_mermaid: the final design is needed for the report in both modes")
     if not s.get("setup"):
         fails.append("setup: the setup line is not recorded")
     summary = s.get("summary", "")
@@ -367,8 +405,9 @@ def check(s):
         if VERDICT_WORDS.search(line):
             fails.append(f"notes: verdict language in {line!r}")
     said = re.sub(r"\s+", " ", " ".join(t["text"] for t in turns if t.get("speaker") == "candidate")).lower()
+    contributed = {k for c in s.get("contributions", []) for k in [c["key"], *also_levels(c)]} | {"communication"}
     for k in AXES:
-        if out["levels"][k] != "n/o" and k in {c["key"] for c in s.get("contributions", [])} | {"communication"}:
+        if out["levels"][k] != "n/o" and k in contributed:
             q = re.sub(r"\s+", " ", s.get("prose", {}).get(k, {}).get("quote", "")).strip().lower().strip("\"'.")
             if not q:
                 fails.append(f"prose {k}: a rated axis needs a verbatim quote")
@@ -401,7 +440,7 @@ def build(s):
     p = bank()[s["prompt"]]
     lv = out["levels"]
     t = re.sub(r"<!--.*?-->\n?", "", TEMPLATE.read_text(), flags=re.S)
-    contributed = {c["key"] for c in s.get("contributions", [])} | {"communication"}
+    contributed = {k for c in s.get("contributions", []) for k in [c["key"], *also_levels(c)]} | {"communication"}
     rows = ""
     for k in AXES:
         cap_note = f" <i>(capped: {e(out['caps'][k])})</i>" if k in out["caps"] else ""
@@ -412,7 +451,7 @@ def build(s):
         ev = (f'<blockquote>"{e(pr["quote"])}"</blockquote>{e(pr.get("why", ""))}' if k in contributed and pr.get("quote")
               else "not raised in the round")
         rows += f"<tr><td>{LABELS[k]}</td><td>{NAMES[lv[k]]}{cap_note}</td><td>{ev}</td><td>{e(pr.get('next', ''))}</td></tr>\n"
-    label = {"covered": "covered", "covered_probe": "covered after a probe", "missed": "missed"}
+    label = {"covered": "covered", "covered_probe": "covered after a probe", "partial": "partly covered", "missed": "missed"}
     hidden = "".join(f"<tr><td>{e(h['text'])}</td><td>{'uncovered' if h['id'] in out['hidden']['revealed'] else 'never asked'}</td></tr>\n"
                      for h in p["hidden"])
     must = "".join(f"<tr><td>{e(m['text'])}{' <b>(key)</b>' if m['key'] else ''}</td><td>{LABELS[m['axis']]}</td>"
@@ -438,6 +477,7 @@ def build(s):
         "COVERAGE_LINE": e(f"{len(out['hidden']['revealed'])} of {out['hidden']['total']} hidden requirements uncovered; "
                            f"{out['key_covered']} of {out['key_total']} key items covered"),
         "HIDDEN_ROWS": hidden, "MUST_ROWS": must, "OBSERVABILITY": e(obs), "SCALING": e(scal), "TECH_ROWS": tech,
+        "REQS": e(", ".join(f"{k}: {label[v]}" for k, v in out["requirements_checklist"].items())),
         "CANDIDATE_POINTS": out["candidate_points"],
         "STRONGEST": "even profile" if out["flat"] else LABELS.get(out["strongest"], "-"),
         "WEAKEST": "none stands out" if out["flat"] else LABELS.get(out["weakest"], "-"),
@@ -493,6 +533,7 @@ def selftest():
         turns.append({"speaker": q["by"], "kind": "probe", "probe": q["n"], "phase": "deep", "text": f"{q['by']} here. What about it?"})
         turns.append({"speaker": "candidate", "phase": "deep", "text": "a unique constraint on merchant and key"})
     turns += [{"speaker": "Leslie", "kind": "curveball", "phase": "deep", "text": "Leslie here. A client bug now sends everything three times. What changes?"},
+              {"speaker": "Dennis", "kind": "time_check", "phase": "deep", "text": "Dennis here. We have about fifteen minutes left. Shall we look at operations?"},
               {"speaker": "candidate", "phase": "observability", "text": "structured logs with request ids and alerts on SLO burn"},
               {"speaker": "Dennis", "kind": "question", "phase": "evaluate", "text": "Dennis here. What would you change first?"},
               {"speaker": "candidate", "phase": "evaluate", "text": "the multi-region story is weak"},
@@ -509,8 +550,9 @@ def selftest():
         "scaling": {"vertical-horizontal": "covered", "caching": "missed", "load-balancing": "covered", "replication": "covered_probe"},
         "technology": [{"component": "queue", "choice": "SQS", "status": "named_reason"},
                        {"component": "database", "choice": "PostgreSQL", "status": "named"}],
+        "mode": "screenshots", "requirements_checklist": {"estimate": "covered", "availability": "covered", "latency": "partial"},
         "checkpoints": [{"phase": "hld", "what": "boxes"}, {"phase": "final", "what": "boxes plus store"}],
-        "candidate_mermaid": "", "notes": {"strengths": ["clear key scoping"], "concerns": [{"concern": "multi-region", "addressed": False}]},
+        "candidate_mermaid": "flowchart LR\n  A[API] --> Q[[SQS]]", "notes": {"strengths": ["clear key scoping"], "concerns": [{"concern": "multi-region", "addressed": False}]},
         "prose": {k: {"quote": "a unique constraint on merchant and key", "why": "w", "next": "n"} for k in AXES},
         "feedback_lines": {"landed": "Your constraint answer was exact.", "work_on": "Ask about regions earlier."},
         "additions": ["a", "b", "c"], "focus": ["observability: add tracing", "scalability: caching", "requirements: ask regions"],
@@ -535,6 +577,26 @@ def selftest():
                      "never asked", "curveball", "never probed", "checkpoints", "never happened"):
         assert expected in f, (expected, f)
     assert any("company name" in x for x in check(dict(s, focus=["Acme Pay wants X", "a", "b"])))
+    # Fixes from the dry run.
+    def extra(turn):
+        return check(dict(s, transcript=s["transcript"] + [turn]))
+    assert not any("more than one question" in f for f in extra(
+        {"speaker": "Dennis", "kind": "tech_probe", "component": "scheduler", "phase": "deep", "text": "Dennis here. Which scheduler, and why?"}))
+    assert not any("too long" in f for f in extra(
+        {"speaker": "Leslie", "kind": "answer", "phase": "deep", "text": "Leslie here. Some stores, e.g. DynamoDB, are regional. Others are global. That matters. Go on."}))
+    two = dict(s, transcript=[dict(turns[1], unlocks=["volume", "clients"]),
+                              dict(turns[2], reveals=["volume", "clients"])] + turns[3:])
+    assert score(two)["hidden"]["revealed"] == ["volume", "clients"]
+    split = score(dict(s, contributions=[{"key": "reliability", "level": "E", "also": {"security": "S"}}]))
+    assert split["levels"]["security"] in ("S", "D", "N") and split["levels"]["security"] != "E"
+    assert any("security" in f and "quote" in f for f in check(dict(s, contributions=[{"key": "reliability", "level": "E", "also": {"security": "S"}}], prose={})))
+    probed_scaling = score(dict(s, scaling={"vertical-horizontal": "covered", "caching": "covered_probe", "load-balancing": "covered_probe", "replication": "covered_probe"}))
+    assert "scalability" in probed_scaling["caps"] or idx(probed_scaling["levels"]["scalability"]) <= idx("D")
+    assert any("voice mode" in f or "candidate_mermaid" in f for f in check(dict(s, mode="voice", candidate_mermaid="")))
+    assert any("checkpoints" in f for f in check(dict(s, checkpoints=[])))
+    assert all(pl_["curveball"] in CURVEBALLS["batch"] + b["reconciliation"].get("curveballs", [])
+               for pl_ in [plan("reconciliation", seed=n) for n in range(10)])
+    assert score(dict(s, must_cover={keys[0]: "partial"}))["must_cover"][keys[0]] == "partial"
     assert any("key items covered" in x for x in check(dict(s, summary="Strongest: x. Weakest: y.")))
     low = score(dict(s, technology=[{"component": "q", "status": "generic"}, {"component": "db", "status": "named"},
                                     {"component": "c", "status": "named_reason"}]))

@@ -32,8 +32,8 @@ candidate's diagram beside a reference design. No verdict.
    database" without a technology, one interviewer asks which one and why. Never twice.
 6. **Follow the plan; word everything fresh.** Probes and curveballs in `plan` and the bank are angles,
    never lines to speak. Example lines in this skill are shapes with `<placeholders>`.
-7. **Diagram.** In Excalidraw mode, ask for a screenshot after the high-level design and at the end,
-   and react only to what is drawn. In `voice` mode, keep `candidate_mermaid` updated from what the
+7. **Diagram.** In Excalidraw mode (`mode: screenshots`), ask for a screenshot after the high-level
+   design, after each major change in the deep dives, and at the end, and react only to what is drawn. In `voice` mode, keep `candidate_mermaid` updated from what the
    candidate says, faithfully: add what they add, never improve it.
 8. **No verdict.** Levels are Novice, Developing, Skilled or Expert against written anchors, each with
    a quote, capped by coverage. The outcome is the interviewers' notes. Keep any company name the user
@@ -75,13 +75,16 @@ candidate's diagram beside a reference design. No verdict.
    `<Excalidraw with screenshots|voice>`. Draw at excalidraw.com and paste screenshots when asked.
    Keywords: hint, repeat, time out, wrap up." Then start.
 
-Budgets are in candidate turns (`plan.budgets`), not minutes. Tag every turn with its `phase`.
+Budgets are in candidate turns (`plan.budgets`), not minutes. Tag every turn with its `phase`; every
+phase except `evaluate` in `short` must happen, in order. Record `mode` (`screenshots` or `voice`).
 
 ### 1. Clarify (`clarify`)
 
 Leslie gives the prompt's `say` in her own words and asks where they would like to start. Answer
-questions from `hidden` only when a question reaches each one. Rate requirements, including any
-back-of-envelope estimate.
+questions from `hidden` only when a question reaches each one (one answer may reveal several). Make
+sure availability and latency (or deadline) targets get settled, and let the candidate derive load and
+storage from the numbers rather than handing them over. Mark the requirements three (`estimate`,
+`availability`, `latency`). Rate requirements.
 
 ### 2. API and data model (`api`)
 
@@ -97,7 +100,8 @@ the technology probe (rule 5). Rate architecture.
 
 The plan's `deep_dive_opens` interviewer starts. Ask the plan's probes in order (`kind: probe`,
 `probe: <n>`), with follow-ups where an answer is vague. Then deliver the plan's curveball
-(`kind: curveball`) in the interviewer's own words. Rate scalability, reliability and security, and mark
+(`kind: curveball`) in the interviewer's own words. Near the end of the deep dives, one interviewer
+gives a time cue in character (`kind: time_check`). Rate scalability, reliability and security, and mark
 the scaling five as they come up.
 
 ### 5. Observability (`observability`)
