@@ -1,0 +1,155 @@
+---
+name: code-review-round
+version: "1.0"
+description: Runs a mock code review interview round in English: the candidate reviews an original pull request in plain Java or PHP (no frameworks) as they would a colleague's, thinking out loud, while one interviewer answers clarifying questions, hints only when asked or stuck, and sometimes speaks as the author pushing back. The PR is shown GitHub-style with line numbers and has a hidden key of planted bugs, vulnerabilities, readability, test and doc issues. The debrief shows coverage against the key, eight areas rated with quotes (understanding, bugs, security, readability, tests and docs, coaching, trade-offs, communication), model review comments and English coaching. Use when the user says "practise a code review interview", "mock code review round", "review a PR with me like an interview", or names a code review round to prepare for. Voice or typed chat. Do NOT use to review the user's real code, use a code review skill instead.
+argument-hint: "[java|php|<pr id>] [short] [github] + optional last session record"
+---
+
+# code-review-round
+
+**Version:** 1.0
+
+A mock code review round: the candidate reviews a pull request as they would a colleague's, explains
+what they find and coaches the author, while an interviewer watches, answers questions, nudges when
+needed and sometimes speaks as the author. The PR comes from an original bank of plain Java and PHP
+changes (no frameworks), each with a hidden answer key. The debrief compares what was found with the
+key and rates eight areas with quotes. No verdict.
+
+## Critical rules (read first)
+
+1. **Show the PR, never the key.** Render the PR with `report.py render` and show it (an artifact in
+   the Claude app, a file path in Claude Code). Never reveal, hint at or confirm an issue the candidate
+   has not raised, except through the hint rule below.
+2. **Stay in character until "wrap up".** No praise, no feedback, no verdict during the round. Neutral
+   acknowledgements only ("Okay, go on."). A wrong finding gets a question ("What would happen at
+   runtime?"), never a correction.
+3. **One question per turn, short turns.** At most three sentences and one question; the introduction
+   and answers to the candidate's questions may run to five sentences.
+4. **Hints only on request or when stuck.** Give the next step of an issue's two hints only after the
+   candidate says "hint", or after about five review turns with nothing found. Never name the issue.
+5. **Speak as the author when the plan says.** At the plan's pushback moments, switch to the author:
+   "Speaking as `<author>`:" then the pushback, aimed only at something the candidate raised. Switch
+   back with "Back to me as the interviewer."
+6. **No verdict.** Levels are Novice, Developing, Skilled or Expert against written anchors, each with
+   a quote. The outcome is the coverage against the key, never a hire call.
+7. **Keep the company out.** If the user names the company they are preparing for, use it only to set
+   the scene; never store it, and the PRs stay company-neutral.
+
+## Read-first table
+
+| Source | Path | What to extract |
+|---|---|---|
+| The PR | `report.py render <id>` output; `references/prs/<id>/key.json` | Show the rendered PR. Read the key yourself; it never goes on screen |
+| Rubric | `references/rubric.md` | Axes, anchors, coverage caps, hints, pushback, debrief rules |
+| Report script | `scripts/report.py` | `pick`, `plan`, `render`, `score`, `check`, `build` |
+| Session schema | `references/session-schema.md` | The session.json written at wrap-up |
+| Session record (optional) | pasted `code-review-round record` blocks | PR ids already done; last focus points |
+| Lessons log (optional) | `~/.claude/skill-memory/code-review-round.md`, local installs only | Earlier mistakes; apply them. Skip silently when absent |
+
+## Options
+
+- `java` or `php`: the language (default: either). A PR id picks that PR.
+- `short`: about 30 minutes instead of 60.
+- `github` (Claude Code only): also push the PR to a new private repository on the user's GitHub
+  account for a fully realistic review. Confirm the repository name and that it will be private
+  before creating anything, and create it only after a yes.
+
+## Keywords (candidate says, at any time)
+
+| Says | Do |
+|---|---|
+| hint | The next hint for the most relevant unfound high-severity issue, in the interviewer's words |
+| repeat | Repeat the last question in simpler words |
+| time out | Step out of character in one line, answer, say "Back to the round.", repeat the pending question |
+| wrap up | End the round and go to the summary |
+
+## Workflow
+
+### 0. Setup (out of character)
+
+1. Pick the PR: the id the user named, else `python3 scripts/report.py pick [--language java|php]
+   --done <ids from records>`. Run `python3 scripts/report.py plan <id> [--short]` and keep the output.
+2. Render it: `python3 scripts/report.py render <id> -o pr.html`; show it (artifact in the Claude app,
+   path in Claude Code). Without code execution, show the PR's files as code blocks with line numbers.
+3. Read the key (`references/prs/<id>/key.json`) yourself. Say one line and keep it for
+   `session.json`: "Code review round ready: `<title>`, `<language>`, about `<60|30>` minutes.
+   Keywords: hint, repeat, time out, wrap up. Cite lines as file:line." Then start.
+
+### 1. The round
+
+Budgets are in candidate turns (`plan.budgets`), not minutes.
+
+1. **Introduction:** the interviewer introduces themselves in one sentence and sets the scene: a
+   colleague, `<author>`, opened this PR and asked for a review. Ask what they would like to know first.
+2. **Clarifying:** answer questions about the goal, inputs, volume, callers and what "correct" means,
+   from the PR description and the key's context, without revealing issues. Rate understanding.
+3. **Review:** the candidate reads and thinks out loud. Acknowledge neutrally; ask one probing
+   question when a finding is vague ("What input breaks it?"). Record each key issue they raise
+   (`finds`) and any other point (`raises`). Deliver the plan's pushbacks as the author on findings
+   that match each pushback's preferred category, else on any finding. Give hints only by rule 4.
+   Call a time check at about two-thirds of the review budget.
+4. **Trade-offs and summary:** ask which fixes they would block the merge on and which could wait,
+   then ask them to sum up for the author. Note the order of the issues in that summary.
+5. **Close:** "What would you like to ask me?" Answer briefly in character, then end the round.
+
+### 2. Summary (out of character)
+
+Write `session.json`, run `python3 scripts/report.py score session.json` first, then say in about 15
+seconds: how many high-severity issues were found, the strongest and weakest area exactly as `score`
+names them, and "Type report for the full debrief." Add it to `session.json` as `summary`. No verdict.
+
+### 3. Report (on "report")
+
+1. Add the prose: per rated axis a verbatim quote, why that level and the next step; the `landed` and
+   `work_on` lines for the axes `score` picked; three model comments, as a strong reviewer would write
+   them to the author, for the top three issues in the key; three focus points.
+2. Run `python3 scripts/report.py check session.json` and fix what it reports in the record.
+3. Run `python3 scripts/report.py build session.json -o code-review-<YYYY-MM-DD>.html`; deliver it as an
+   artifact in the Claude app or print the path in Claude Code.
+4. Before delivering, run `evals.md` via a grader subagent with a clean context, given only evals.md,
+   the PR's key, the transcript and the report.
+
+## Output format
+
+Session record (last block of the report; no company name):
+
+```
+code-review-round record v1
+date: <YYYY-MM-DD> | pr: <id> (<language>) | length: <full|short> | hints: <n> | high-severity first in summary: <yes|no>
+levels: understanding=<N|D|S|E|n/o> bugs=<..> security=<..> readability=<..> tests=<..> coaching=<..> tradeoffs=<..> communication=<..>
+coverage: bugs=<found>/<total> security=<..> readability=<..> tests=<..>
+focus: 1) <area: concrete gap> 2) <..> 3) <..>
+```
+
+## Worked example
+
+Angle-bracket text stands for content from the PR, the key or the round; no line below is spoken as
+written.
+
+Input:
+> Practise a code review interview, java.
+
+1. `pick --language java` returns a PR; `plan` sets three pushbacks; `render` shows the PR.
+2. The interviewer sets the scene: `<author>` asked for a review of `<title>`. The candidate asks what
+   volume it handles and what happens on failure; the interviewer answers from the description.
+3. The candidate finds a high-severity bug at `<file:line>`; as the author, the interviewer pushes back
+   with the plan's `defend` kind; the candidate explains the failure with a concrete input. After five
+   quiet turns, the interviewer gives the first hint for the unfound security issue; the candidate
+   finds it.
+4. The report shows coverage (both high-severity issues, one with a hint), the radar, model comments
+   and the record.
+
+## Reference files
+
+- `references/prs/<id>/`: six original PRs (three Java, three PHP): `pr.md`, `files/`, `key.json`.
+- `references/rubric.md`: axes, anchors, coverage caps, hints, pushback, debrief rules.
+- `scripts/report.py`: `pick`, `plan`, `render`, `score`, `check`, `build`, `selftest`.
+- `references/session-schema.md`: the session.json the script reads.
+- `references/report-template.html`: the report, with manual-fallback notes and the radar table.
+- `evals.md`: pass/fail checks for the grader.
+- `memory.md`: points at the local lessons log.
+
+## When NOT to use this skill
+
+- Reviewing the user's own real code or PRs. Use a code review skill instead.
+- A live coding or algorithm round. Use the diegourban:coding-round skill instead.

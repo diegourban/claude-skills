@@ -1,0 +1,133 @@
+{
+  "id": "php-currency-conversion",
+  "language": "php",
+  "title": "Add currency conversion and amount formatting for settlements",
+  "issues": [
+    {
+      "id": "array-search-index-zero",
+      "category": "bug",
+      "severity": "high",
+      "file": "src/Money/CurrencyConverter.php",
+      "lines": [21, 25],
+      "issue": "array_search() returns 0 for USD, the first element of SUPPORTED, and !0 is true, so every conversion to or from USD throws 'Unsupported currency USD'.",
+      "why": "USD is the base currency of the rate table and probably the most common settlement currency, so a whole class of payouts fails; the tests never use USD, so nothing caught it.",
+      "fix": "Use in_array($c, self::SUPPORTED, true), or compare array_search(...) === false.",
+      "hints": [
+        "Run the support check by hand for each currency in the SUPPORTED list, starting with the first.",
+        "What does array_search return when the match is at position zero, and how does ! treat that value?"
+      ]
+    },
+    {
+      "id": "hard-coded-two-decimals",
+      "category": "bug",
+      "severity": "high",
+      "file": "src/Money/CurrencyConverter.php",
+      "lines": [32, 32],
+      "issue": "Results are always rounded to 2 decimals, but JPY has 0 minor-unit digits and KWD has 3; AmountFormatter line 23 makes the same assumption.",
+      "why": "Converting to JPY yields fractional yen that cannot be paid out, and KWD amounts lose a tenth of a fils per conversion; receipts show '¥1,500.00'.",
+      "fix": "Keep an ISO 4217 minor-unit map (JPY 0, KWD 3, default 2) and round and format with the target currency's exponent.",
+      "hints": [
+        "The PR description says this is correct for every supported currency. Check that against JPY and KWD.",
+        "How many digits after the decimal point does each supported currency actually use?"
+      ]
+    },
+    {
+      "id": "float-money",
+      "category": "bug",
+      "severity": "medium",
+      "file": "src/Money/CurrencyConverter.php",
+      "lines": [17, 17],
+      "issue": "Amounts go in and out as float, so values like 0.1 cannot be represented exactly and errors build up when converted amounts are summed for a payout.",
+      "why": "Rounding at the end of each conversion does not stop drift once callers add rounded floats together, and large amounts lose cents beyond about 15 significant digits.",
+      "fix": "Represent amounts as integer minor units (or decimal strings with bcmath/brick-style arithmetic) and convert to float only for display.",
+      "hints": [
+        "What type would you want for an amount that ends up in a ledger?",
+        "Add 0.1 + 0.2 in PHP and compare the result with 0.3 using ===."
+      ]
+    },
+    {
+      "id": "unserialize-provider-body",
+      "category": "security",
+      "severity": "high",
+      "file": "src/Money/RateTable.php",
+      "lines": [21, 23],
+      "issue": "The rates provider's HTTP response body is passed to unserialize(), which can instantiate arbitrary classes.",
+      "why": "Anyone who can tamper with that response (a compromised provider, a proxy, a DNS hijack) gets PHP object injection, and gadget chains in loaded classes can lead to remote code execution.",
+      "fix": "Have the provider return JSON and use json_decode($body, true, flags: JSON_THROW_ON_ERROR), validating that each rate is a positive number.",
+      "hints": [
+        "Who controls the bytes that reach line 23?",
+        "What can PHP's native deserialization create besides arrays and scalars?"
+      ]
+    },
+    {
+      "id": "cryptic-variable-names",
+      "category": "readability",
+      "severity": "low",
+      "file": "src/Money/CurrencyConverter.php",
+      "lines": [19, 30],
+      "issue": "convert() uses one-letter names $f, $t, $c and $r for currencies and the rate.",
+      "why": "In a method about from/to direction, a reader has to keep decoding which letter is which, which is exactly where a swapped-argument bug would hide.",
+      "fix": "Use $fromCurrency, $toCurrency, $currency and $rate.",
+      "hints": [
+        "Read convert() aloud. Which words are you translating in your head?",
+        "Would a direction mix-up between source and target be easy to spot here?"
+      ]
+    },
+    {
+      "id": "magic-staleness-window",
+      "category": "readability",
+      "severity": "low",
+      "file": "src/Money/RateTable.php",
+      "lines": [33, 33],
+      "issue": "The staleness limit is an unnamed 3600 compared against time() inside rate().",
+      "why": "The business rule ('rates older than an hour are rejected') is invisible in the code and cannot be changed or tested without waiting an hour or faking global time.",
+      "fix": "Extract a named constant such as MAX_RATE_AGE_SECONDS and inject a clock (or 'now') so the check can be tested.",
+      "hints": [
+        "What does 3600 mean to someone who has not read the README?",
+        "How would you write a test for the 'stale rates' branch today?"
+      ]
+    },
+    {
+      "id": "vacuous-format-test",
+      "category": "tests",
+      "severity": "medium",
+      "file": "tests/Money/CurrencyConverterTest.php",
+      "lines": [32, 37],
+      "issue": "testFormatsAmount only asserts the result is a string, which format()'s return type already guarantees.",
+      "why": "The test cannot fail, so the formatter's symbol, separators, sign handling and decimal places are effectively untested.",
+      "fix": "Assert exact outputs, e.g. '€1,234.50', '-£5.00', and the expected JPY and KWD formats.",
+      "hints": [
+        "Is there any implementation of format() that would make this test fail?",
+        "What exact string should 1234.5 EUR produce?"
+      ]
+    },
+    {
+      "id": "happy-path-only-tests",
+      "category": "tests",
+      "severity": "medium",
+      "file": "tests/Money/CurrencyConverterTest.php",
+      "lines": [16, 30],
+      "issue": "Tests only convert between EUR and GBP: nothing uses USD, JPY or KWD (KWD is not even in the fixture), and there is no test for stale rates or an unsupported currency.",
+      "why": "A single USD case would have exposed the array_search bug and a JPY case the two-decimal bug; the fixture happens to avoid both.",
+      "fix": "Add a data provider covering every supported currency as source and target, plus stale-rate and unsupported-currency cases.",
+      "hints": [
+        "Which entries in SUPPORTED appear anywhere in the tests?",
+        "List the failure modes the README promises and look for a test of each."
+      ]
+    },
+    {
+      "id": "readme-bankers-rounding",
+      "category": "docs",
+      "severity": "low",
+      "file": "README.md",
+      "lines": [22, 23],
+      "issue": "The README says results use banker's rounding, but round() defaults to PHP_ROUND_HALF_UP (half away from zero).",
+      "why": "Finance and reconciliation teams will rely on the documented mode and see systematic upward bias on .5 cases that the docs say should cancel out.",
+      "fix": "Either pass PHP_ROUND_HALF_EVEN to round() or correct the README to say half away from zero.",
+      "hints": [
+        "Check each claim in the Notes section against the code.",
+        "What rounding mode does PHP's round() use when you do not pass one?"
+      ]
+    }
+  ]
+}

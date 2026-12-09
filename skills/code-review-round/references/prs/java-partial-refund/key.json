@@ -1,0 +1,133 @@
+{
+  "id": "java-partial-refund",
+  "language": "java",
+  "title": "Support partial refunds against a captured payment",
+  "issues": [
+    {
+      "id": "over-refund-ignores-prior-refunds",
+      "category": "bug",
+      "severity": "high",
+      "file": "src/main/java/com/example/refunds/RefundCalculator.java",
+      "lines": [15, 17],
+      "issue": "The limit check compares the request with the original payment amount and never uses alreadyRefunded, so repeated partial refunds can add up to far more than was paid.",
+      "why": "Three refunds of 90.00 on a 100.00 payment all pass, and the platform pays out money it never received.",
+      "fix": "Compute remaining = payment.amount().subtract(alreadyRefunded) and reject when requested.compareTo(remaining) > 0; add a test with a prior refund.",
+      "hints": [
+        "Follow every parameter of calculate and check where each one is used.",
+        "What happens on the second refund of 60.00 against a 100.00 payment?"
+      ]
+    },
+    {
+      "id": "fee-share-via-double",
+      "category": "bug",
+      "severity": "medium",
+      "file": "src/main/java/com/example/refunds/RefundCalculator.java",
+      "lines": [18, 20],
+      "issue": "The fee share is computed in double and turned into a BigDecimal with new BigDecimal(double), then rounded UP, so binary rounding error is pushed up to the next cent.",
+      "why": "Fee shares come out a cent high (a 10.00 refund on a 100.00 payment with a 1.00 fee returns 0.11, not 0.10), and split refunds return more fee than was charged (33.33 + 33.33 + 33.34 on a 2.90 fee returns 2.91); it also contradicts the PR's no-floating-point claim.",
+      "fix": "Stay in BigDecimal: fee.multiply(requested).divide(amount, 2, RoundingMode.HALF_EVEN), and cap the last refund's fee at the fee not yet returned.",
+      "hints": [
+        "The description says money is BigDecimal end to end. Is it, in every line?",
+        "Work out the fee share for a 10.00 refund on a 100.00 payment with a 1.00 fee, exactly as the code does it."
+      ]
+    },
+    {
+      "id": "merchant-ownership-not-checked",
+      "category": "security",
+      "severity": "high",
+      "file": "src/main/java/com/example/refunds/RefundService.java",
+      "lines": [22, 26],
+      "issue": "refund takes a merchantId but never checks that the payment belongs to that merchant.",
+      "why": "Any merchant who learns or guesses another merchant's payment id can refund that payment, an insecure direct object reference that moves real money.",
+      "fix": "Reject (and treat as not found) when !payment.merchantId().equals(merchantId), and test the cross-merchant case.",
+      "hints": [
+        "Look at which method parameters actually influence the outcome.",
+        "Who is allowed to refund pay_123, and where does the code enforce it?"
+      ]
+    },
+    {
+      "id": "card-number-logged",
+      "category": "security",
+      "severity": "medium",
+      "file": "src/main/java/com/example/refunds/RefundService.java",
+      "lines": [31, 32],
+      "issue": "The full card number is written to the application log on every refund.",
+      "why": "Full PANs in logs put the log pipeline in PCI DSS scope and leak card data to everyone with log access.",
+      "fix": "Log the payment id and a masked card (last four digits) or nothing card-related at all.",
+      "hints": [
+        "Read the log line as if you were the person with access to the log aggregator.",
+        "Which field in that message is regulated data?"
+      ]
+    },
+    {
+      "id": "validate-has-side-effects",
+      "category": "readability",
+      "severity": "medium",
+      "file": "src/main/java/com/example/refunds/RefundService.java",
+      "lines": [36, 41],
+      "issue": "A method named validate also records the refund in refundedSoFar, so the name hides a state change.",
+      "why": "A later caller who 'just validates' a refund will silently book it, and readers of refund() miss where the balance changes.",
+      "fix": "Split it: calculate the quote, then record it in a clearly named method such as recordRefund, or rename it to applyRefund.",
+      "hints": [
+        "Read the private helper and compare what it does with what it is called.",
+        "Would it be safe to call validate twice for the same request?"
+      ]
+    },
+    {
+      "id": "magic-refund-window",
+      "category": "readability",
+      "severity": "low",
+      "file": "src/main/java/com/example/refunds/RefundService.java",
+      "lines": [27, 27],
+      "issue": "The refund window is a bare 90 inline in the condition.",
+      "why": "The business rule is invisible and hard to change or reuse, and nothing ties it to the README or the scheme rule it encodes.",
+      "fix": "Extract a named constant such as REFUND_WINDOW = Duration.ofDays(90), ideally injected with a Clock so it can be tested.",
+      "hints": [
+        "Scan the service for literals that encode a business rule.",
+        "If the window changed to 120 days, how would someone find this line?"
+      ]
+    },
+    {
+      "id": "test-without-assertion",
+      "category": "tests",
+      "severity": "medium",
+      "file": "src/test/java/com/example/refunds/RefundCalculatorTest.java",
+      "lines": [20, 22],
+      "issue": "calculatesPartialRefund calls calculate but asserts nothing about the result.",
+      "why": "It passes whatever the calculator returns, including wrong fee shares, so the partial-refund path is effectively untested.",
+      "fix": "Assert the quote's amount and feeReturned, and add cases whose exact answer exposes rounding (e.g. 10.00 of 100.00 with a 1.00 fee must return 0.10).",
+      "hints": [
+        "For each test, ask what change to the code would make it fail.",
+        "What does the partial-refund test check?"
+      ]
+    },
+    {
+      "id": "test-name-overstates-coverage",
+      "category": "tests",
+      "severity": "medium",
+      "file": "src/test/java/com/example/refunds/RefundCalculatorTest.java",
+      "lines": [31, 35],
+      "issue": "rejectsRefundAboveRemainingBalance always passes alreadyRefunded = ZERO and only exceeds the original amount, so it never tests a remaining balance.",
+      "why": "The name claims coverage of the prior-refund case, which is exactly the case that is broken, so the suite looks green over the over-refund bug.",
+      "fix": "Pass a non-zero alreadyRefunded (e.g. 70.00) and request more than the remainder (e.g. 40.00); keep a separate test for exceeding the original amount.",
+      "hints": [
+        "Compare the test name with the arguments it passes.",
+        "Would this test fail if alreadyRefunded were ignored?"
+      ]
+    },
+    {
+      "id": "readme-usage-missing-merchant",
+      "category": "docs",
+      "severity": "low",
+      "file": "README.md",
+      "lines": [10, 10],
+      "issue": "The usage example calls refund(paymentId, amount), but the method takes (merchantId, paymentId, amount).",
+      "why": "The snippet does not compile, and copying it hides that a merchant id is part of the contract.",
+      "fix": "Update the example to refunds.refund(\"m_42\", \"pay_123\", new BigDecimal(\"25.00\")).",
+      "hints": [
+        "Check the README example against the public method signatures.",
+        "Count the arguments in the usage snippet."
+      ]
+    }
+  ]
+}

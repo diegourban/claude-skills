@@ -1,0 +1,147 @@
+{
+  "id": "java-webhook-signature",
+  "language": "java",
+  "title": "Verify HMAC signatures on incoming payment webhooks",
+  "issues": [
+    {
+      "id": "non-constant-time-compare",
+      "category": "security",
+      "severity": "high",
+      "file": "src/main/java/com/example/webhooks/WebhookVerifier.java",
+      "lines": [24, 24],
+      "issue": "The computed and provided signatures are compared with String.equals, which returns as soon as a character differs.",
+      "why": "The response time leaks how many leading characters were right, which lets an attacker recover a valid signature byte by byte.",
+      "fix": "Decode both to bytes and compare with MessageDigest.isEqual, which takes the same time whatever the mismatch position.",
+      "hints": [
+        "Think about what an attacker can measure, not only what the method returns.",
+        "How long does the comparison take when the first character is wrong versus the last?"
+      ]
+    },
+    {
+      "id": "no-timestamp-tolerance",
+      "category": "security",
+      "severity": "high",
+      "file": "src/main/java/com/example/webhooks/WebhookVerifier.java",
+      "lines": [21, 25],
+      "issue": "The timestamp is signed but never compared with the current time, so a captured request stays valid forever.",
+      "why": "Anyone who records one genuine webhook can replay it at will (e.g. re-sending payment.captured); the PR description's replay claim is wrong, signing the timestamp only stops it being edited.",
+      "fix": "Parse t as epoch seconds, reject when |now - t| exceeds a tolerance such as 5 minutes (with an injected Clock), and dedupe on event id.",
+      "hints": [
+        "The description makes a claim about replay. Test it against the code.",
+        "What stops someone resending yesterday's exact request, header and all?"
+      ]
+    },
+    {
+      "id": "verification-fails-open",
+      "category": "bug",
+      "severity": "high",
+      "file": "src/main/java/com/example/webhooks/WebhookHandler.java",
+      "lines": [19, 28],
+      "issue": "Any exception thrown during verification is logged and then the event is processed anyway with a 200.",
+      "why": "A missing header (NullPointerException) or a malformed one such as \"t=1767225600,v1\" (ArrayIndexOutOfBoundsException in parseHeader) bypasses the signature check entirely, so an attacker just omits the header.",
+      "fix": "Treat any failure to verify as a rejection: return 400/401 inside the catch, and make parseHeader reject malformed or missing headers explicitly.",
+      "hints": [
+        "Trace the control flow when verify does not return normally.",
+        "Send a request with no signature header at all. What status do you get?"
+      ]
+    },
+    {
+      "id": "hex-drops-leading-zeros",
+      "category": "bug",
+      "severity": "high",
+      "file": "src/main/java/com/example/webhooks/WebhookVerifier.java",
+      "lines": [45, 49],
+      "issue": "Integer.toHexString drops the leading zero for bytes below 0x10, so the hex string is not the standard 64-character encoding.",
+      "why": "The sender's signature is zero-padded, so every digest containing such a byte (most of them) fails to match and genuine webhooks get rejected.",
+      "fix": "Use HexFormat.of().formatHex(digest), or String.format(\"%02x\", b) per byte.",
+      "hints": [
+        "Check the length of the string sign() returns for a few different payloads.",
+        "What does Integer.toHexString(0x0a) return, and what would a standard hex encoder produce?"
+      ]
+    },
+    {
+      "id": "platform-default-charset",
+      "category": "bug",
+      "severity": "medium",
+      "file": "src/main/java/com/example/webhooks/WebhookVerifier.java",
+      "lines": [43, 44],
+      "issue": "The secret and payload are converted with getBytes() using the platform default charset.",
+      "why": "On a JVM whose default is not UTF-8 (older JDKs, some containers) any non-ASCII body such as a merchant name with accents hashes differently from the sender and is rejected.",
+      "fix": "Use getBytes(StandardCharsets.UTF_8) for both, and ideally verify against the raw body bytes rather than a decoded String.",
+      "hints": [
+        "Look at every conversion between String and bytes.",
+        "Would the same body produce the same HMAC on every machine?"
+      ]
+    },
+    {
+      "id": "positional-header-array",
+      "category": "readability",
+      "severity": "low",
+      "file": "src/main/java/com/example/webhooks/WebhookVerifier.java",
+      "lines": [27, 38],
+      "issue": "parseHeader returns a String[2] whose meaning lives only in positions 0 and 1, read back as parts[0] and parts[1].",
+      "why": "Readers have to cross-reference two methods to know which index is the timestamp, and swapping them would compile silently.",
+      "fix": "Return a small record such as SignatureHeader(long timestamp, String v1) and validate both fields at parse time.",
+      "hints": [
+        "Read verify() without looking at parseHeader. Is it clear what parts[1] is?",
+        "What type would make the header's fields self-describing?"
+      ]
+    },
+    {
+      "id": "magic-status-codes",
+      "category": "readability",
+      "severity": "low",
+      "file": "src/main/java/com/example/webhooks/WebhookHandler.java",
+      "lines": [22, 28],
+      "issue": "The handler returns bare int status codes 401 and 200.",
+      "why": "Raw ints hide that these are HTTP statuses and leave the set of possible outcomes undocumented and easy to mistype.",
+      "fix": "Use named constants (or an enum / HttpURLConnection.HTTP_UNAUTHORIZED) for the handler's outcomes.",
+      "hints": [
+        "Look at the handler's return values.",
+        "How would a caller know the full set of values handle can return?"
+      ]
+    },
+    {
+      "id": "test-oracle-is-code-under-test",
+      "category": "tests",
+      "severity": "medium",
+      "file": "src/test/java/com/example/webhooks/WebhookVerifierTest.java",
+      "lines": [16, 20],
+      "issue": "The expected signature is produced with verifier.sign, the same code being tested, instead of a known-good vector.",
+      "why": "Any bug in sign (the dropped zeros, the charset) appears on both sides and cancels out, so the test passes while real sender signatures fail.",
+      "fix": "Assert against a fixed header and digest generated independently (e.g. with openssl dgst -sha256 -hmac), and add cases for a stale timestamp and a malformed or missing header.",
+      "hints": [
+        "Where does the test's expected value come from?",
+        "Would this test catch a bug inside sign()?"
+      ]
+    },
+    {
+      "id": "tampered-test-does-not-tamper",
+      "category": "tests",
+      "severity": "medium",
+      "file": "src/test/java/com/example/webhooks/WebhookVerifierTest.java",
+      "lines": [22, 27],
+      "issue": "rejectsTamperedBody signs and verifies the same unmodified body and asserts true, the opposite of its name.",
+      "why": "The tampering case, the main thing this PR protects against, has no test, while the suite reports it as covered.",
+      "fix": "Sign the original body, change it (e.g. amount 1000 to 100000), and assertFalse on the modified body.",
+      "hints": [
+        "Read each test's name, then only its last line.",
+        "In the tampered test, which body is signed and which is verified?"
+      ]
+    },
+    {
+      "id": "readme-wrong-header-name",
+      "category": "docs",
+      "severity": "medium",
+      "file": "README.md",
+      "lines": [8, 10],
+      "issue": "The README names the header X-Webhook-Signature, but the code reads WebhookVerifier.SIGNATURE_HEADER, which is X-Signature.",
+      "why": "Whoever configures the sender or a proxy from the README will use the wrong header, and every webhook will be rejected (or, with the fail-open handler, accepted unsigned).",
+      "fix": "Make the README and the constant agree on the header the sender actually uses.",
+      "hints": [
+        "Compare the strings in the README with the constants in the code.",
+        "Which header does handle() actually receive in the usage example?"
+      ]
+    }
+  ]
+}
