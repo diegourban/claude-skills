@@ -15,3 +15,5 @@ scheme rules. Unit tests cover the calculator.
 ## Context (interviewer only, not shown in the PR)
 
 Called by the merchant dashboard and the public refunds API, a few thousand refunds a day. A payment can be refunded in several parts over weeks. Refunds above the remaining amount must be rejected; failures should leave the payment untouched.
+
+If asked: the ticket is the agreed spec, and product confirmed it after checking the card scheme rules; the PR description's wording is the author's. Amounts are in the payment's currency, which has two decimal places.

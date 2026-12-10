@@ -14,3 +14,5 @@ Amounts are parsed straight into `BigDecimal`. A test covers a two-row file.
 ## Context (interviewer only, not shown in the PR)
 
 A nightly job imports the acquirer's settlement file, 20,000 to 60,000 rows, into the settlements table that finance reconciles each morning. The file arrives over SFTP; the job can be re-run by an operator if it fails.
+
+If asked: the acquirer's file format is the one described in the ticket; the sample the author tested with was hand-made. Finance treats any row where the amounts do not add up as a break they must see.

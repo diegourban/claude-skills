@@ -54,6 +54,8 @@ Fields:
 - `model_comments`: three, each about an issue id in the key.
 - `tooling`: each tool the candidate suggested, from the rubric's vocabulary, with the key issue ids
   it was suggested for and the stage (`IDE`, `pre-commit`, `CI gate`, `review`, `runtime`).
+- Hint turns carry `requested: true` when the candidate asked for that hint; an unrequested hint counts
+  as the interviewer moving the round on.
 - Interviewer turns may also be `kind: silence` ("…"), `prompt` (a neutral "where next?"),
   `transition` (the interviewer moved the round on) and `tooling_question`. Candidate turns that move
   the round on carry `drives: true`.

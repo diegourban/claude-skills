@@ -15,3 +15,5 @@ Tests use in-memory SQLite with the real migration.
 ## Context (interviewer only, not shown in the PR)
 
 POST /payments is called by merchants' servers and by plugins that retry on timeouts, so the same request can arrive twice within milliseconds. Each merchant sends its own keys; keys are kept for 24 hours.
+
+If asked: merchants may reuse a key after the 24-hour window for a new payment, and expect a new payment when they do. References go to a bank transfer field with a fixed length, as the ticket says.

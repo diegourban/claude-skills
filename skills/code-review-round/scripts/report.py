@@ -41,8 +41,6 @@ RADAR_LABELS = {"understanding": "Understanding", "bugs": "Bugs", "security": "S
 CATEGORY_AXIS = {"bug": "bugs", "security": "security", "readability": "readability", "tests": "tests", "docs": "tests",
                  "requirements": "understanding"}
 CAPPED = ["understanding", "bugs", "security", "readability", "tests"]
-# The round in three parts, over the finer phases.
-PARTS = {"exploration": ["clarify"], "delivery": ["review"], "deep_dive": ["tradeoffs"], "close": ["questions"]}
 TOOLS = {"Error Prone", "SpotBugs", "Find Security Bugs", "PMD", "Checkstyle", "google-java-format", "Semgrep",
          "SonarQube", "PIT", "pre-commit", "IntelliJ inspections", "Digma", "OWASP Dependency-Check", "AI code review",
          "PHPStan", "Psalm", "PHP_CodeSniffer", "Infection", "unit test", "integration test", "code review"}
@@ -75,6 +73,23 @@ SENTENCE_END = re.compile(r"[.!?]+(?=\s|$)")
 QUESTION_MARK = re.compile(r"\?(?=\s|$|[\"')\]])")  # not PHP's ?string nullable types
 HINT_REQUEST = re.compile(r"\b(hint|nudge)\b", re.I)
 HINT_DECLINED = re.compile(r"\b(no|don't|do not|without)( need)?( a| any)? (hint|nudge)s?\b", re.I)
+NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+                "eleven", "twelve"]
+CURLY = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"'})
+
+
+def num(n):
+    """A count as digits or as a spoken word."""
+    return rf"(?:{n}|{NUMBER_WORDS[n]})" if n < len(NUMBER_WORDS) else str(n)
+
+
+def norm(text):
+    return re.sub(r"\s+", " ", text.translate(CURLY)).strip().lower().strip("\"'.")
+
+
+def inline(text):
+    """Escape, then render `code` spans."""
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(text))
 
 
 def idx(level):
@@ -174,17 +189,35 @@ def render(pid):
                     f'<span class="stat">+{len(lines)}</span></header><table>{body}</table></section>')
     ticket_html = ""
     if pr["ticket"]:
-        lines = pr["ticket"].splitlines()
-        body = []
-        for ln in lines:
-            if ln.startswith("# "):
-                body.append(f"<h2>{html.escape(ln[2:])}</h2>")
-            elif ln.startswith("## "):
-                body.append(f"<h3>{html.escape(ln[3:])}</h3>")
-            elif ln.startswith(("- ", "* ")):
-                body.append(f"<li>{html.escape(ln[2:])}</li>")
-            elif ln.strip():
-                body.append(f"<p>{html.escape(ln)}</p>")
+        body, para, items = [], [], []
+
+        def flush():
+            if para:
+                body.append(f"<p>{inline(' '.join(para))}</p>")
+                para.clear()
+            if items:
+                body.append("<ul>" + "".join(f"<li>{inline(i)}</li>" for i in items) + "</ul>")
+                items.clear()
+        for ln in pr["ticket"].splitlines():
+            st = ln.strip()
+            if ln.startswith("#"):
+                flush()
+                level = len(ln) - len(ln.lstrip("#"))
+                tag = "h2" if level == 1 else "h3"
+                body.append(f"<{tag}>{inline(ln.lstrip('#').strip())}</{tag}>")
+            elif st.startswith(("- ", "* ")):
+                if para:
+                    flush()
+                items.append(st[2:])
+            elif not st:
+                flush()
+            elif items and ln.startswith(" "):  # a wrapped list item
+                items[-1] += " " + st
+            else:
+                if items:
+                    flush()
+                para.append(st)
+        flush()
         ticket_html = '<div class="desc ticket"><b>Ticket</b>' + "".join(body) + "</div>"
     files_list = "".join(f'<li><a href="#{html.escape(p)}">{html.escape(p)}</a></li>' for p in pr["files"])
     desc = "".join("<p>" + re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(p)) + "</p>"
@@ -293,7 +326,7 @@ def score(s):
         levels[axis] = min(base, cap, key=idx)
     turns_ = s.get("transcript", [])
     led = sum(1 for t in turns_ if t.get("speaker") == "candidate" and t.get("drives"))
-    pushed = sum(1 for t in turns_ if t.get("kind") == "transition")
+    pushed = sum(1 for t in turns_ if t.get("kind") == "transition" or (t.get("kind") == "hint" and not t.get("requested")))
     if led + pushed and pushed * 2 > led + pushed and levels["communication"] != "n/o":
         levels["communication"] = min(levels["communication"], "D", key=idx)
     by_id = {r_["id"]: r_ for r_ in rows}
@@ -370,7 +403,7 @@ def check(s):
         return [f"score: {err}"]
     issues = {i["id"]: i for i in pr["issues"]}
     raised, asked_hint, quiet, hint_steps = set(), False, 0, {}
-    silenced = prompted = False
+    silenced = prompted = answered_silence = False
     pushes, kinds_used, seen_kinds = 0, [], set()
     invalid_extras = {x.get("id") for x in s.get("extras", []) if x.get("valid") is False and x.get("id")}
     for n, t in enumerate(s.get("transcript", []), 1):
@@ -385,17 +418,21 @@ def check(s):
             quiet = 0 if t.get("finds") else quiet + (1 if t.get("phase") == "review" else 0)
             if t.get("finds") or t.get("drives"):
                 silenced = prompted = False
+            if silenced:
+                answered_silence = True
             continue
         if sp not in ("interviewer", "author"):
             fails.append(f"turn {n}: unknown speaker {sp!r}")
             continue
         if kind == "silence":  # a deliberate pause: the candidate should lead
-            silenced = True
+            silenced, answered_silence = True, False
             continue
-        if kind == "prompt":
+        if kind == "prompt" and silenced and answered_silence:  # the candidate had a turn after the silence
             prompted = True
-        if kind == "transition" and not (silenced and prompted):
-            fails.append(f"turn {n}: the interviewer moved the round on before a silence and a neutral prompt")
+        if kind == "transition":
+            if not (silenced and prompted):
+                fails.append(f"turn {n}: the interviewer moved the round on before a silence and a neutral prompt")
+            silenced = prompted = False
         if len([x for x in SENTENCE_END.split(text) if x.strip()]) > (5 if kind in ("intro", "answer") else 3):
             fails.append(f"turn {n}: {sp} turn too long")
         if len(QUESTION_MARK.findall(text)) > 1 or COMPOUND.search(text):
@@ -414,6 +451,10 @@ def check(s):
                 fails.append(f"turn {n}: hints for {target} must go step 1 then step 2")
             else:
                 hint_steps[target] = step
+            if bool(t.get("requested")) != asked_hint:
+                fails.append(f"turn {n}: set requested: true exactly when the candidate asked for this hint")
+            if not asked_hint:
+                silenced = prompted = False
             asked_hint, quiet = False, 0
         if sp == "author" and kind == "pushback":
             pushes += 1
@@ -449,17 +490,17 @@ def check(s):
     elif VERDICT_WORDS.search(summary):
         fails.append("summary: carries a verdict")
     else:
-        if not re.search(rf"\b{out['high']['found']} (of|out of) {out['high']['total']}\b", summary):
+        if not re.search(rf"\b{num(out['high']['found'])} (of|out of) {num(out['high']['total'])}\b", summary, re.I):
             fails.append(f"summary: must say {out['high']['found']} of {out['high']['total']} high-severity issues found")
         if not out["flat"]:
             for slot in ("strongest", "weakest"):
                 names = {out[slot], LABELS[out[slot]].lower(), RADAR_LABELS[out[slot]].lower()}
                 if not any(x in summary.lower() for x in names):
                     fails.append(f"summary: must name the {slot} area from score ({LABELS[out[slot]]}); run score first")
-    said = re.sub(r"\s+", " ", " ".join(t["text"] for t in s.get("transcript", []) if t.get("speaker") == "candidate")).lower()
+    said = norm(" ".join(t["text"] for t in s.get("transcript", []) if t.get("speaker") == "candidate"))
     for k in AXES:
         if out["levels"][k] != "n/o" and k not in out["untouched"]:
-            q = re.sub(r"\s+", " ", s.get("prose", {}).get(k, {}).get("quote", "")).strip().lower().strip("\"'.")
+            q = norm(s.get("prose", {}).get(k, {}).get("quote", ""))
             if not q:
                 fails.append(f"prose {k}: a rated axis needs a verbatim quote")
             elif s.get("transcript") and q not in said:
@@ -519,17 +560,21 @@ def build(s):
     comments = "".join(f"<p><b>{e(issues[m['issue']]['file'])}:{issues[m['issue']]['lines'][0]}</b><br>{e(m.get('comment', ''))}</p>\n"
                        for m in s.get("model_comments", []) if m.get("issue") in issues) or "<p>none</p>"
     per = out["per_category"]
+    by_issue = {i["id"]: i.get("tools", []) for i in pr["issues"]}
     subs = {
         "DATE": s["date"], "TITLE": e(pr["title"]), "LANGUAGE": pr["language"].upper(),
         "LENGTH": e(s.get("plan", {}).get("length", "full")), "HINTS": out["hints"],
         "COVERAGE_ROWS": cov,
-        "TOOLING": "".join(f"<p>{e(x['tool'])} at {e(x.get('stage', '?'))} for "
-                           f"{e(', '.join(x.get('issues', [])) or 'nothing specific')}: "
-                           f"{'catches ' + e(', '.join(x['matches'])) if x['matches'] else 'not a tool that catches these'}</p>"
+        "TOOLING": "".join(f"<p>{e(x['tool'])}{' at ' + e(x['stage']) if x.get('stage') else ''}: " + (
+                               f"catches {e(', '.join(x['matches']))}" if x["matches"] else
+                               "no issue named; the key lists it for " + e(', '.join(i for i, r_ in by_issue.items() if x['tool'] in r_) or 'none of these')
+                               if not x.get("issues") else
+                               f"suggested for {e(', '.join(x['issues']))}, which it would not catch") + "</p>"
                            for x in out["tooling"]) or "<p>no tooling suggested</p>",
         "LEADERSHIP": e(f"you moved the round on {out['leadership']['you']} times, the interviewer "
                         f"{out['leadership']['interviewer']} times"),
-        "COVERAGE_LINE": e("; ".join(f"{LABELS[a]} {per[a]['found']:g} of {per[a]['total']}" for a in CAPPED)),
+        "COVERAGE_LINE": e("; ".join(f"{'Requirements (ticket vs code)' if a == 'understanding' else LABELS[a]} "
+                                     f"{per[a]['found']:g} of {per[a]['total']}" for a in CAPPED)),
         "PRIORITISED": f"{out['high']['found']} of {out['high']['total']} high-severity found; your summary led with them: "
                        + ("yes" if out["prioritised"] else "no"),
         "EXTRAS": extras, "FALSE_POSITIVES": fps,
@@ -585,7 +630,7 @@ def selftest():
         {"speaker": "candidate", "phase": "review", "text": "this first part is wrong", "finds": [high[0]["id"]], "refs": [f"{path}:1"]},
         {"speaker": "author", "kind": "pushback", "pushback_kind": p["pushbacks"][0]["kind"], "target": high[0]["id"], "text": "It worked in my tests, though?"},
         {"speaker": "candidate", "phase": "review", "text": "can I get a hint"},
-        {"speaker": "interviewer", "kind": "hint", "hint": [high[1]["id"], 1], "text": "Look at the inputs again."},
+        {"speaker": "interviewer", "kind": "hint", "hint": [high[1]["id"], 1], "requested": True, "text": "Look at the inputs again."},
         {"speaker": "candidate", "phase": "review", "text": "and this is the second", "finds": [high[1]["id"], low[0]["id"]]},
         {"speaker": "author", "kind": "pushback", "pushback_kind": p["pushbacks"][1]["kind"], "target": low[0]["id"], "text": "Why does that matter?"},
         {"speaker": "author", "kind": "pushback", "pushback_kind": p["pushbacks"][2]["kind"], "target": high[1]["id"], "text": "Could I just catch the exception?"},
@@ -648,6 +693,25 @@ def selftest():
     led = score(dict(s, transcript=s["transcript"] + [{"speaker": "interviewer", "kind": "transition", "text": "x"}]))
     assert idx(led["levels"]["communication"]) <= idx("D") and led["leadership"]["interviewer"] == 1
     assert any("tooling_question" in f for f in check(dict(s, transcript=[t for t in s["transcript"] if t.get("kind") != "tooling_question"])))
+    # A silence straight into a prompt gives the candidate no turn: it does not license a move.
+    rushed = dict(s, transcript=s["transcript"] + [
+        {"speaker": "interviewer", "kind": "silence", "text": "..."},
+        {"speaker": "interviewer", "kind": "prompt", "text": "Where next?"},
+        {"speaker": "interviewer", "kind": "transition", "text": "Let's look at tests."}])
+    assert any("neutral prompt" in f for f in check(rushed))
+    patient = dict(s, transcript=s["transcript"] + [
+        {"speaker": "interviewer", "kind": "silence", "text": "..."},
+        {"speaker": "candidate", "phase": "review", "text": "hmm"},
+        {"speaker": "interviewer", "kind": "prompt", "text": "Where next?"},
+        {"speaker": "interviewer", "kind": "transition", "text": "Let's look at tests."},
+        {"speaker": "interviewer", "kind": "transition", "text": "Now the docs."}])
+    assert sum("neutral prompt" in f for f in check(patient)) == 1  # one silence and prompt, one move
+    # A hint the candidate did not ask for counts as the interviewer moving the round.
+    unasked = score(dict(s, transcript=s["transcript"] + [{"speaker": "interviewer", "kind": "hint", "hint": [high[0]["id"], 1], "text": "x"}]))
+    assert unasked["leadership"]["interviewer"] == 1
+    assert num(3) == "(?:3|three)" and norm("I\u2019d block it.") == "i'd block it"
+    claimed = dict(s, transcript=s["transcript"] + [{"speaker": "interviewer", "kind": "hint", "hint": [high[1]["id"], 1], "requested": True, "text": "Look."}])
+    assert any("requested" in f for f in check(claimed))
     # Fixes from the dry run.
     def one(turn):
         return check(dict(s, transcript=s["transcript"] + [turn]))

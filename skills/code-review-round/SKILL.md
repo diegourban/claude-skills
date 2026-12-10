@@ -1,7 +1,7 @@
 ---
 name: code-review-round
 version: "1.0"
-description: Runs a mock code review interview round in English: the candidate reviews an original pull request in plain Java or PHP (no frameworks) as they would a colleague's, thinking out loud, while one interviewer answers clarifying questions, hints only when asked or stuck, and sometimes speaks as the author pushing back. The PR is shown GitHub-style with line numbers and has a hidden key of planted bugs, vulnerabilities, readability, test and doc issues. The debrief shows coverage against the key, eight areas rated with quotes (understanding, bugs, security, readability, tests and docs, coaching, trade-offs, communication), model review comments and English coaching. Use when the user says "practise a code review interview", "mock code review round", "review a PR with me like an interview", or names a code review round to prepare for. Voice or typed chat. Do NOT use to review the user's real code, use a code review skill instead.
+description: Runs a mock code review interview round in English: the candidate reads a ticket and reviews its original pull request in plain Java (PHP on request, no frameworks), leading and thinking out loud, while one interviewer answers clarifying questions, hints only when asked or stuck, and sometimes speaks as the author pushing back. The PR is shown GitHub-style with line numbers and has a hidden key of planted bugs, vulnerabilities, ticket mismatches, readability, test and doc issues. The debrief shows coverage against the key, eight areas rated with quotes, the tooling that would catch each issue, model review comments and English coaching. Use when the user says "practise a code review interview", "mock code review round", "review a PR with me like an interview", or names a code review round to prepare for. Voice or typed chat. Do NOT use to review the user's real code, use a code review skill instead.
 argument-hint: "[java|php|<pr id>] [short] [github] + optional last session record"
 ---
 
@@ -93,7 +93,7 @@ exploration (`clarify`), delivery (`review`) and deep dive (`tradeoffs`), then t
 1. **Introduction:** the interviewer introduces themselves in one sentence and sets the scene: a
    colleague, `<author>`, opened this PR for the ticket shown above it and asked for a review. Then
    wait; the candidate should read the ticket and lead.
-2. **Clarifying:** answer questions about the ticket, the goal, inputs, volume, callers and what
+2. **Clarifying:** answer questions about the ticket (its "If asked:" lines cover the obvious ones), the goal, inputs, volume, callers and what
    "correct" means, from the ticket, the PR description and its interviewer-only `## Context` section
    in `pr.md`, never from the key. Answer questions about the code's intent as the author would. Rate
    understanding; the key's `requirements` issues (ticket versus code mismatches) also feed it.
@@ -144,9 +144,10 @@ Session record (last block of the report; no company name):
 
 ```
 code-review-round record v1
-date: <YYYY-MM-DD> | pr: <id> (<language>) | length: <full|short> | hints: <n> | high-severity first in summary: <yes|no>
+date: <YYYY-MM-DD> | pr: <id> (<language>) | length: <full|short> | hints: <n> | high-severity found: <k>/<n> | summary led with them: <yes|no>
 levels: understanding=<N|D|S|E|n/o> bugs=<..> security=<..> readability=<..> tests=<..> coaching=<..> tradeoffs=<..> communication=<..>
-coverage: bugs=<found>/<total> security=<..> readability=<..> tests=<..>
+led transitions: <k>/<n> | tooling suggestions matching the key: <k>/<n>
+coverage: understanding=<found>/<total> bugs=<..> security=<..> readability=<..> tests=<..>
 focus: 1) <area: concrete gap> 2) <..> 3) <..>
 ```
 
@@ -170,7 +171,8 @@ Input:
 
 ## Reference files
 
-- `prs/<id>/`: six original PRs (three Java, three PHP): `pr.md` (with an interviewer-only `## Context`),
+- `prs/<id>/`: six original PRs (three Java, three PHP): `ticket.md` (shown above the PR), `pr.md` (with
+  an interviewer-only `## Context`, including neutral answers to the ticket questions),
   `key.json` and the PR's files at their repository paths. Kept at the skill root because claude.ai
   rejects zips more than 10 folders deep.
 - `references/rubric.md`: axes, anchors, coverage caps, hints, pushback, debrief rules.

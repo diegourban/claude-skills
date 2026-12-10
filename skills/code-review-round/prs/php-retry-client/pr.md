@@ -14,3 +14,5 @@ the provider deduplicates identical charge requests on their side.
 ## Context (interviewer only, not shown in the PR)
 
 Used for every call to the card provider, including creating charges during checkout, where the shopper's browser waits on the response with a 30-second timeout. The transport's own timeout is 10 seconds per call.
+
+If asked: the card provider sends Retry-After on 429 and 503 responses, and has asked us to respect it. The ticket's retry numbers were agreed with the provider.

@@ -15,3 +15,5 @@ wrong-secret cases.
 ## Context (interviewer only, not shown in the PR)
 
 Receives payment status webhooks from an external provider, a few hundred per minute at peak. The provider signs each request and retries for 24 hours on any non-2xx response. The handler sits on a public endpoint behind the load balancer.
+
+If asked: the provider rotates the signing secret a few times a year and sends both signatures for a day while it does. The payment processor is not idempotent; updating a status twice also sends the merchant a second notification.
