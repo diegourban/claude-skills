@@ -18,7 +18,8 @@
       "hints": [
         "The description says retrying POST is safe. What in this code makes that true?",
         "Imagine the provider charged the card, then the connection dropped before the response arrived. What happens next?"
-      ]
+      ],
+      "tools": ["integration test", "AI code review", "code review"]
     },
     {
       "id": "sleep-seconds-not-ms",
@@ -35,7 +36,8 @@
       "hints": [
         "Check the unit the variable is in against the unit the function expects.",
         "Look up PHP's sleep() signature. How long is the first pause with the defaults?"
-      ]
+      ],
+      "tools": ["unit test", "AI code review", "code review"]
     },
     {
       "id": "retries-client-errors",
@@ -52,7 +54,8 @@
       "hints": [
         "Which error responses could possibly succeed if you send the same request again?",
         "Think of a declined card. Will the third attempt get a different answer?"
-      ]
+      ],
+      "tools": ["unit test", "Infection", "code review"]
     },
     {
       "id": "api-key-logged",
@@ -69,7 +72,8 @@
       "hints": [
         "Logs are a common way for sensitive data to escape. Check what goes into each log call.",
         "What does $headers contain at this point?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
     },
     {
       "id": "tls-verification-disabled",
@@ -86,7 +90,8 @@
       "hints": [
         "This class is described as the production transport. Read every option it sets.",
         "Would you be comfortable shipping every option this class sets to production as it is?"
-      ]
+      ],
+      "tools": ["Semgrep", "SonarQube"]
     },
     {
       "id": "magic-backoff-cap",
@@ -103,7 +108,8 @@
       "hints": [
         "What does 5000 mean, and in what unit?",
         "Why is this limit treated differently from the other backoff settings?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
     },
     {
       "id": "request-does-too-much",
@@ -120,7 +126,8 @@
       "hints": [
         "List the separate responsibilities in request().",
         "Where would you put a unit test for 'which statuses are retried and how long do we wait'?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
     },
     {
       "id": "zero-delay-hides-backoff",
@@ -137,7 +144,8 @@
       "hints": [
         "Which constructor argument did the test change from its default, and why might the author have done that?",
         "How would you check the backoff without the test actually waiting?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
     },
     {
       "id": "happy-path-only-test",
@@ -154,7 +162,8 @@
       "hints": [
         "What should happen when the provider never recovers? Is that tested?",
         "Can this fake tell you how many times it was called?"
-      ]
+      ],
+      "tools": ["Infection", "code review"]
     },
     {
       "id": "readme-max-attempts",
@@ -171,7 +180,8 @@
       "hints": [
         "Trace the loop with maxAttempts = 3 and a provider that always fails.",
         "How many times is transport->send called, and how many of those are retries?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
     },
     {
       "id": "no-overall-time-budget",
@@ -188,7 +198,44 @@
       "hints": [
         "How long can a single call to request() take in the worst case?",
         "Who is waiting on this call, and how long are they willing to wait?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
+    },
+    {
+      "id": "retry-after-ignored",
+      "category": "requirements",
+      "severity": "medium",
+      "file": "src/Provider/RetryingPaymentClient.php",
+      "lines": [
+        61,
+        62
+      ],
+      "issue": "The client always waits its own backoff and never reads a Retry-After header; HttpTransport does not even return response headers, so the ticket's Retry-After requirement cannot be met.",
+      "why": "On 429 or 503 the provider asks for a specific wait; retrying sooner extends the throttling or outage and burns the remaining attempts for nothing.",
+      "fix": "Return response headers from HttpTransport, and on 429/503 wait max(backoff, Retry-After) (seconds or HTTP date); test with a fake transport that sends Retry-After.",
+      "hints": [
+        "Re-read the acceptance criterion about 429 and 503 responses and find where the code handles it.",
+        "What does the transport return to the client, and is anything missing?"
+      ],
+      "tools": ["unit test", "code review", "AI code review"]
+    },
+    {
+      "id": "defaults-differ-from-ticket",
+      "category": "requirements",
+      "severity": "medium",
+      "file": "src/Provider/RetryingPaymentClient.php",
+      "lines": [
+        17,
+        18
+      ],
+      "issue": "The ticket sets defaults of 4 attempts in total and a 250 ms first backoff, but the constructor defaults are 3 attempts and 200 ms.",
+      "why": "Every caller that relies on the defaults gets one attempt fewer than agreed, so blips that the ticket expected to absorb still fail checkouts.",
+      "fix": "Set maxAttempts = 4 and baseDelayMs = 250 (or load them from configuration as the ticket allows) and test the default attempt count.",
+      "hints": [
+        "Re-read the acceptance criterion about defaults and compare it with the constructor.",
+        "How many times does the transport get called by default before the client gives up?"
+      ],
+      "tools": ["unit test", "code review", "AI code review"]
     }
   ]
 }

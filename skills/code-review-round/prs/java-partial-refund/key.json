@@ -15,7 +15,8 @@
       "hints": [
         "Follow every parameter of calculate and check where each one is used.",
         "What happens on the second refund of 60.00 against a 100.00 payment?"
-      ]
+      ],
+      "tools": ["IntelliJ inspections", "unit test", "AI code review", "code review"]
     },
     {
       "id": "fee-share-via-double",
@@ -29,7 +30,8 @@
       "hints": [
         "The description says money is BigDecimal end to end. Is it, in every line?",
         "Work out the fee share for a 10.00 refund on a 100.00 payment with a 1.00 fee, exactly as the code does it."
-      ]
+      ],
+      "tools": ["SonarQube", "unit test", "AI code review", "code review"]
     },
     {
       "id": "merchant-ownership-not-checked",
@@ -43,7 +45,8 @@
       "hints": [
         "Look at which method parameters actually influence the outcome.",
         "Who is allowed to refund pay_123, and where does the code enforce it?"
-      ]
+      ],
+      "tools": ["IntelliJ inspections", "unit test", "AI code review", "code review"]
     },
     {
       "id": "card-number-logged",
@@ -57,7 +60,8 @@
       "hints": [
         "Read the log line as if you were the person with access to the log aggregator.",
         "Which field in that message is regulated data?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
     },
     {
       "id": "validate-has-side-effects",
@@ -71,7 +75,8 @@
       "hints": [
         "Read the private helper and compare what it does with what it is called.",
         "Would it be safe to call validate twice for the same request?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
     },
     {
       "id": "magic-refund-window",
@@ -85,7 +90,8 @@
       "hints": [
         "Scan the service for literals that encode a business rule.",
         "If the window changed to 120 days, how would someone find this line?"
-      ]
+      ],
+      "tools": ["Checkstyle", "SonarQube", "code review"]
     },
     {
       "id": "test-without-assertion",
@@ -99,7 +105,8 @@
       "hints": [
         "For each test, ask what change to the code would make it fail.",
         "What does the partial-refund test check?"
-      ]
+      ],
+      "tools": ["PIT", "SonarQube", "PMD"]
     },
     {
       "id": "test-name-overstates-coverage",
@@ -113,7 +120,8 @@
       "hints": [
         "Compare the test name with the arguments it passes.",
         "Would this test fail if alreadyRefunded were ignored?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
     },
     {
       "id": "readme-usage-missing-merchant",
@@ -127,7 +135,38 @@
       "hints": [
         "Check the README example against the public method signatures.",
         "Count the arguments in the usage snippet."
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
+    },
+    {
+      "id": "refund-window-90-not-180",
+      "category": "requirements",
+      "severity": "high",
+      "file": "src/main/java/com/example/refunds/RefundService.java",
+      "lines": [27, 29],
+      "issue": "The ticket accepts refunds up to 180 days after capture, but the service closes the window after 90 days.",
+      "why": "Merchants are blocked from refunds the ticket promises for days 91 to 180 and fall back on support or off-platform payouts; the PR description repeats the 90-day figure, so the author built against a different rule.",
+      "fix": "Confirm the rule with the ticket owner, then use a named 180-day window (Duration.ofDays(180)) and test the 179/180/181-day boundaries with an injected Clock.",
+      "hints": [
+        "Re-read the third acceptance criterion and find where the code enforces it.",
+        "Compare the number in the ticket with the number in the service and in the PR description."
+      ],
+      "tools": ["unit test", "code review", "AI code review"]
+    },
+    {
+      "id": "refund-scale-not-validated",
+      "category": "requirements",
+      "severity": "medium",
+      "file": "src/main/java/com/example/refunds/RefundCalculator.java",
+      "lines": [12, 14],
+      "issue": "Only the sign of the refund amount is checked; an amount such as 25.005 with three decimal places is accepted, which the ticket says must be rejected.",
+      "why": "Sub-cent refunds get booked into the refunded total and cannot be paid out, so balances and payouts drift apart by fractions of a cent.",
+      "fix": "Reject requested.stripTrailingZeros().scale() > 2 next to the positive check, before any balance changes, and add a test for 25.005.",
+      "hints": [
+        "Re-read the acceptance criterion about refund amounts and list every condition it sets.",
+        "What does the calculator do with a refund of 25.005?"
+      ],
+      "tools": ["unit test", "code review", "AI code review"]
     }
   ]
 }

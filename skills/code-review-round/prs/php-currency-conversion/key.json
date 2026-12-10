@@ -15,7 +15,8 @@
       "hints": [
         "Run the support check by hand for each currency in the SUPPORTED list, starting with the first.",
         "What does array_search return when the match is at position zero, and how does ! treat that value?"
-      ]
+      ],
+      "tools": ["PHPStan", "Psalm", "unit test"]
     },
     {
       "id": "hard-coded-two-decimals",
@@ -29,7 +30,8 @@
       "hints": [
         "The PR description says this is correct for every supported currency. Check that against JPY and KWD.",
         "How many digits after the decimal point does each supported currency actually use?"
-      ]
+      ],
+      "tools": ["unit test", "AI code review", "code review"]
     },
     {
       "id": "float-money",
@@ -43,7 +45,8 @@
       "hints": [
         "What type would you want for an amount that ends up in a ledger?",
         "Add 0.1 + 0.2 in PHP and compare the result with 0.3 using ===."
-      ]
+      ],
+      "tools": ["unit test", "AI code review", "code review"]
     },
     {
       "id": "unserialize-provider-body",
@@ -57,7 +60,8 @@
       "hints": [
         "Who controls the bytes that reach line 23?",
         "What can PHP's native deserialization create besides arrays and scalars?"
-      ]
+      ],
+      "tools": ["Semgrep", "SonarQube"]
     },
     {
       "id": "cryptic-variable-names",
@@ -71,7 +75,8 @@
       "hints": [
         "Read convert() aloud. Which words are you translating in your head?",
         "Would a direction mix-up between source and target be easy to spot here?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
     },
     {
       "id": "magic-staleness-window",
@@ -85,7 +90,8 @@
       "hints": [
         "What does 3600 mean to someone who has not read the README?",
         "How would you write a test for the 'stale rates' branch today?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
     },
     {
       "id": "vacuous-format-test",
@@ -99,7 +105,8 @@
       "hints": [
         "Is there any implementation of format() that would make this test fail?",
         "What exact string should 1234.5 EUR produce?"
-      ]
+      ],
+      "tools": ["Infection", "AI code review", "code review"]
     },
     {
       "id": "happy-path-only-tests",
@@ -113,7 +120,8 @@
       "hints": [
         "Which entries in SUPPORTED appear anywhere in the tests?",
         "List the failure modes the README promises and look for a test of each."
-      ]
+      ],
+      "tools": ["Infection", "code review"]
     },
     {
       "id": "readme-bankers-rounding",
@@ -127,7 +135,38 @@
       "hints": [
         "Check each claim in the Notes section against the code.",
         "What rounding mode does PHP's round() use when you do not pass one?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
+    },
+    {
+      "id": "sek-not-supported",
+      "category": "requirements",
+      "severity": "high",
+      "file": "src/Money/CurrencyConverter.php",
+      "lines": [11, 11],
+      "issue": "The ticket lists SEK as a supported reporting currency, but SUPPORTED omits it, so every SEK conversion throws 'Unsupported currency SEK'.",
+      "why": "Merchants reporting in SEK cannot get a settlement report at all; AmountFormatter has no SEK entry either.",
+      "fix": "Add SEK to SUPPORTED (ideally derive the list from one shared currency definition), and add a SEK conversion test with SEK in the rate fixture.",
+      "hints": [
+        "Re-read the first acceptance criterion and compare it with the code's list.",
+        "Which merchants would get an exception on every report?"
+      ],
+      "tools": ["unit test", "code review", "AI code review"]
+    },
+    {
+      "id": "formatter-uses-symbols",
+      "category": "requirements",
+      "severity": "medium",
+      "file": "src/Money/AmountFormatter.php",
+      "lines": [9, 20],
+      "issue": "Receipts are formatted with currency symbols ($, €, £, ¥), but the ticket requires the ISO 4217 code before the amount, e.g. 'EUR 1,234.50'.",
+      "why": "The ticket rejects symbols because they are ambiguous ($ for USD and other dollars, ¥ for JPY and CNY), so receipts would show exactly the output it ruled out.",
+      "fix": "Drop the SYMBOLS map and format as $currency . ' ' . number_format(...); assert the exact string in a test.",
+      "hints": [
+        "Re-read the acceptance criterion about receipts and compare it with what format() returns.",
+        "What exact string does format(1234.5, 'EUR') produce?"
+      ],
+      "tools": ["unit test", "code review", "AI code review"]
     }
   ]
 }

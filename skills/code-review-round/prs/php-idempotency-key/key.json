@@ -15,7 +15,8 @@
       "hints": [
         "Picture two identical requests arriving at the same millisecond. Walk through what each one sees.",
         "What in the database, rather than in PHP, stops a second row with the same key from being written?"
-      ]
+      ],
+      "tools": ["integration test", "AI code review", "code review"]
     },
     {
       "id": "key-not-scoped-to-merchant",
@@ -29,7 +30,8 @@
       "hints": [
         "Who chooses the value of the Idempotency-Key header, and how unique is it really?",
         "Two different merchants both send key 'order-1'. What does the second one get back?"
-      ]
+      ],
+      "tools": ["unit test", "AI code review", "code review"]
     },
     {
       "id": "sql-interpolation",
@@ -43,7 +45,8 @@
       "hints": [
         "Compare how the INSERT and the SELECT get their values into the SQL.",
         "Where does $idempotencyKey come from, and what characters can it contain?"
-      ]
+      ],
+      "tools": ["Semgrep", "SonarQube"]
     },
     {
       "id": "float-amount-truncation",
@@ -57,7 +60,8 @@
       "hints": [
         "Try the README's own example amount through this line by hand, in binary floating point.",
         "What does casting 1998.9999999 to int give, and is every currency in cents?"
-      ]
+      ],
+      "tools": ["unit test", "AI code review", "code review"]
     },
     {
       "id": "replay-ignores-payload",
@@ -71,7 +75,8 @@
       "hints": [
         "What should happen when the same key arrives with a different amount?",
         "Look at what is compared before 'replayed' => true is returned."
-      ]
+      ],
+      "tools": ["unit test", "AI code review", "code review"]
     },
     {
       "id": "find-or-fail-misnamed",
@@ -85,7 +90,8 @@
       "hints": [
         "Read the private method's name, then read what it returns on a miss.",
         "What would most PHP developers expect a method ending in 'OrFail' to do?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
     },
     {
       "id": "long-create-method",
@@ -99,7 +105,8 @@
       "hints": [
         "Try to describe create() in one sentence without using 'and'.",
         "Which lines would you lift out so the idempotency flow fits on one screen?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
     },
     {
       "id": "replay-test-asserts-nothing",
@@ -113,7 +120,8 @@
       "hints": [
         "Would this test still pass if create() ignored the key entirely?",
         "What three facts prove a replay happened rather than a second insert?"
-      ]
+      ],
+      "tools": ["Infection", "AI code review", "code review"]
     },
     {
       "id": "missing-edge-case-tests",
@@ -127,7 +135,8 @@
       "hints": [
         "Pick inputs designed to break the code rather than to pass.",
         "Which test inputs would a hostile or careless client send?"
-      ]
+      ],
+      "tools": ["Infection", "code review"]
     },
     {
       "id": "readme-argument-order",
@@ -141,7 +150,38 @@
       "hints": [
         "Put the README example next to the method signature.",
         "Would PHP's type checks catch a mistake here?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
+    },
+    {
+      "id": "key-never-expires",
+      "category": "requirements",
+      "severity": "medium",
+      "file": "src/Payments/IdempotentPaymentCreator.php",
+      "lines": [73, 77],
+      "issue": "The lookup matches a key regardless of the payment's age, so a key reused after 24 hours replays the old payment instead of creating a new one as the ticket requires.",
+      "why": "A merchant that recycles keys daily (a common pattern with order-number keys) silently gets yesterday's payment back and the new charge never happens.",
+      "fix": "Add created_at >= now - 24h to the lookup (bound as a parameter), index it with the key, and test a replay just inside and just outside the window.",
+      "hints": [
+        "Re-read the acceptance criteria about the 24-hour window and find where the code applies it.",
+        "What does the lookup return for a key first used three days ago?"
+      ],
+      "tools": ["unit test", "code review", "AI code review"]
+    },
+    {
+      "id": "reference-limit-140-not-35",
+      "category": "requirements",
+      "severity": "medium",
+      "file": "src/Payments/IdempotentPaymentCreator.php",
+      "lines": [46, 49],
+      "issue": "The ticket caps reference at 35 characters, but the code (and the migration column) accept up to 140.",
+      "why": "References longer than 35 characters pass validation and are later truncated or rejected by the bank statement descriptor, so merchants cannot match payments on their statements.",
+      "fix": "Validate strlen($reference) > 35 (mb_strlen if multibyte is allowed), size the column to match, and add boundary tests for 35 and 36 characters.",
+      "hints": [
+        "Re-read the acceptance criterion about reference and compare its limit with the code.",
+        "Would a 100-character reference be accepted?"
+      ],
+      "tools": ["unit test", "code review", "AI code review"]
     }
   ]
 }

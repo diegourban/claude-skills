@@ -18,7 +18,8 @@
       "hints": [
         "Check the loop bounds against what readAllLines actually returns.",
         "How many rows come back from a file with a header and one data row?"
-      ]
+      ],
+      "tools": ["unit test", "AI code review", "code review"]
     },
     {
       "id": "naive-csv-split",
@@ -35,7 +36,8 @@
       "hints": [
         "Think about which column is free text written by humans.",
         "Which kinds of merchant names would this line treat differently from the rest?"
-      ]
+      ],
+      "tools": ["unit test", "AI code review", "code review"]
     },
     {
       "id": "jdbc-resources-leak",
@@ -52,7 +54,8 @@
       "hints": [
         "The description says something about cleanup. Check it.",
         "Who returns the connection to the pool after save() finishes?"
-      ]
+      ],
+      "tools": ["SpotBugs", "PMD", "SonarQube", "IntelliJ inspections"]
     },
     {
       "id": "sql-injection",
@@ -69,7 +72,8 @@
       "hints": [
         "Where does each value in that SQL string originate?",
         "Who controls the merchant name, and how does it reach the database?"
-      ]
+      ],
+      "tools": ["Find Security Bugs", "SpotBugs", "Semgrep", "SonarQube", "IntelliJ inspections"]
     },
     {
       "id": "boolean-store-flag",
@@ -86,7 +90,8 @@
       "hints": [
         "Read the call site in the README without looking at the signature.",
         "How many responsibilities does the parser class have?"
-      ]
+      ],
+      "tools": ["SonarQube", "AI code review", "code review"]
     },
     {
       "id": "magic-column-indexes",
@@ -103,7 +108,8 @@
       "hints": [
         "Could you tell which index is the fee without opening the README?",
         "What happens if the acquirer adds a column in the middle?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
     },
     {
       "id": "test-asserts-the-bug",
@@ -120,7 +126,8 @@
       "hints": [
         "Count the data rows in the fixture, then read the assertion.",
         "Does the test name agree with its expected value?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
     },
     {
       "id": "test-without-assertion",
@@ -137,7 +144,8 @@
       "hints": [
         "For each test, ask what would make it fail.",
         "Which value does the dates test check?"
-      ]
+      ],
+      "tools": ["PIT", "SonarQube", "PMD"]
     },
     {
       "id": "readme-column-order",
@@ -154,7 +162,8 @@
       "hints": [
         "Compare the README table with the constructor arguments in the parser.",
         "Which column does the parser treat as the fee?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
     },
     {
       "id": "no-transaction-or-dedup",
@@ -171,7 +180,44 @@
       "hints": [
         "What state is the table in if the job fails partway through the file?",
         "What happens when someone re-runs the job after that?"
-      ]
+      ],
+      "tools": ["integration test", "AI code review", "code review"]
+    },
+    {
+      "id": "settled-on-wrong-date-format",
+      "category": "requirements",
+      "severity": "high",
+      "file": "src/main/java/com/example/settlement/SettlementCsvParser.java",
+      "lines": [
+        34,
+        34
+      ],
+      "issue": "The ticket says the acquirer sends settled_on as DD/MM/YYYY, but the parser uses LocalDate.parse with the default ISO format, and the tests only feed it ISO dates.",
+      "why": "Every row of the real file throws DateTimeParseException, so the nightly import fails on its first data row; the tests stay green because they were written in the wrong format.",
+      "fix": "Parse with DateTimeFormatter.ofPattern(\"dd/MM/uuuu\") and use the acquirer's format in the test fixtures, ideally from a sample of a real (anonymised) file.",
+      "hints": [
+        "Re-read the acceptance criterion about settled_on and find where the code reads that column.",
+        "Would the dates in the test fixtures appear in the acquirer's file?"
+      ],
+      "tools": ["unit test", "code review", "AI code review"]
+    },
+    {
+      "id": "gross-fee-net-not-checked",
+      "category": "requirements",
+      "severity": "medium",
+      "file": "src/main/java/com/example/settlement/SettlementCsvParser.java",
+      "lines": [
+        27,
+        38
+      ],
+      "issue": "Rows are built and stored without checking that gross minus fee equals net, and nothing reports a reconciliation break with the settlement id and line number.",
+      "why": "Inconsistent rows land in the table finance trusts for reconciliation, which is exactly what the ticket asked to keep out and flag.",
+      "fix": "Before storing, compare row.gross().subtract(row.fee()) with row.net() using compareTo; skip mismatches and collect them as breaks with the line number (i + 1); test a mismatched row.",
+      "hints": [
+        "Re-read the acceptance criterion about gross, fee and net and look for the code that enforces it.",
+        "What happens to a row where the three amounts do not add up?"
+      ],
+      "tools": ["unit test", "code review", "AI code review"]
     }
   ]
 }

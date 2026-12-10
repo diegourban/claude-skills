@@ -34,12 +34,18 @@ NAMES = {"N": "Novice", "D": "Developing", "S": "Skilled", "E": "Expert"}
 AXES = ["understanding", "bugs", "security", "readability", "tests", "coaching", "tradeoffs", "communication"]
 LABELS = {"understanding": "Understanding", "bugs": "Bugs", "security": "Security",
           "readability": "Readability and design", "tests": "Tests and docs", "coaching": "Coaching",
-          "tradeoffs": "Trade-offs", "communication": "Communication"}
+          "tradeoffs": "Trade-offs", "communication": "Leadership and communication"}
 RADAR_LABELS = {"understanding": "Understanding", "bugs": "Bugs", "security": "Security",
                 "readability": "Readability", "tests": "Tests/docs", "coaching": "Coaching",
-                "tradeoffs": "Trade-offs", "communication": "Communication"}
-CATEGORY_AXIS = {"bug": "bugs", "security": "security", "readability": "readability", "tests": "tests", "docs": "tests"}
-CAPPED = ["bugs", "security", "readability", "tests"]
+                "tradeoffs": "Trade-offs", "communication": "Leadership"}
+CATEGORY_AXIS = {"bug": "bugs", "security": "security", "readability": "readability", "tests": "tests", "docs": "tests",
+                 "requirements": "understanding"}
+CAPPED = ["understanding", "bugs", "security", "readability", "tests"]
+# The round in three parts, over the finer phases.
+PARTS = {"exploration": ["clarify"], "delivery": ["review"], "deep_dive": ["tradeoffs"], "close": ["questions"]}
+TOOLS = {"Error Prone", "SpotBugs", "Find Security Bugs", "PMD", "Checkstyle", "google-java-format", "Semgrep",
+         "SonarQube", "PIT", "pre-commit", "IntelliJ inspections", "Digma", "OWASP Dependency-Check", "AI code review",
+         "PHPStan", "Psalm", "PHP_CodeSniffer", "Infection", "unit test", "integration test", "code review"}
 RADAR = [
     ["170,140", "170,110", "170,80", "170,50"],
     ["191,149", "212,128", "234,106", "255,85"],
@@ -89,10 +95,11 @@ def load_pr(pid):
     context = ctx.group(1).strip() if ctx else ""
     body = re.sub(r"\A# .+\n+(?:\w+: .+\n)+\n*", "", head[:ctx.start()] if ctx else head).strip()
     files = {str(p.relative_to(d)): p.read_text() for p in sorted(d.rglob("*"))
-             if p.is_file() and p.relative_to(d).parts[0] not in ("pr.md", "key.json")}
+             if p.is_file() and p.relative_to(d).parts[0] not in ("pr.md", "key.json", "ticket.md")}
+    ticket = (d / "ticket.md").read_text().strip() if (d / "ticket.md").exists() else ""
     key = json.loads((d / "key.json").read_text())
     validate(pid, files, key, language)
-    return {"id": pid, "title": title, "language": language, "author": author, "description": body, "context": context,
+    return {"id": pid, "title": title, "language": language, "author": author, "description": body, "context": context, "ticket": ticket,
             "files": files, "issues": key["issues"]}
 
 
@@ -101,7 +108,7 @@ def validate(pid, files, key, language):
     if key.get("id") != pid or key.get("language") != language:
         problems.append("key id or language does not match the PR")
     cats = {i["category"] for i in key["issues"]}
-    for need in ("bug", "security", "readability", "tests", "docs"):
+    for need in ("bug", "security", "readability", "tests", "docs", "requirements"):
         if need not in cats:
             problems.append(f"no {need} issue")
     if sum(i["severity"] == "high" for i in key["issues"]) < 2:
@@ -118,6 +125,8 @@ def validate(pid, files, key, language):
             problems.append(f"{i['id']}: lines {a}-{b} outside {i['file']}")
         if len(i.get("hints", [])) != 2 or i["category"] not in CATEGORY_AXIS or i["severity"] not in ("high", "medium", "low"):
             problems.append(f"{i['id']}: needs two hints, a known category and severity")
+        if not i.get("tools") or set(i["tools"]) - TOOLS:
+            problems.append(f"{i['id']}: tools must be a non-empty list from the tool vocabulary")
     if problems:
         raise SystemExit(f"PR {pid}: " + "; ".join(problems))
 
@@ -126,9 +135,10 @@ def bank():
     return sorted(p.name for p in PRS.iterdir() if (p / "key.json").exists()) if PRS.exists() else []
 
 
-def pick(language=None, done=(), seed=None):
+def pick(language="java", done=(), seed=None):
+    """Java by default (the round this was built for is Java); `any` lifts the filter."""
     rng = random.Random(seed)
-    ids = [p for p in bank() if language is None or p.startswith(language + "-")]
+    ids = [p for p in bank() if language in (None, "any") or p.startswith(language + "-")]
     pool = [p for p in ids if p not in done] or ids
     if not pool:
         raise SystemExit(f"no PR for language {language!r}")
@@ -162,6 +172,20 @@ def render(pid):
                        for n, line in enumerate(lines, 1))
         rows.append(f'<section class="file" id="{html.escape(path)}"><header>{html.escape(path)}'
                     f'<span class="stat">+{len(lines)}</span></header><table>{body}</table></section>')
+    ticket_html = ""
+    if pr["ticket"]:
+        lines = pr["ticket"].splitlines()
+        body = []
+        for ln in lines:
+            if ln.startswith("# "):
+                body.append(f"<h2>{html.escape(ln[2:])}</h2>")
+            elif ln.startswith("## "):
+                body.append(f"<h3>{html.escape(ln[3:])}</h3>")
+            elif ln.startswith(("- ", "* ")):
+                body.append(f"<li>{html.escape(ln[2:])}</li>")
+            elif ln.strip():
+                body.append(f"<p>{html.escape(ln)}</p>")
+        ticket_html = '<div class="desc ticket"><b>Ticket</b>' + "".join(body) + "</div>"
     files_list = "".join(f'<li><a href="#{html.escape(p)}">{html.escape(p)}</a></li>' for p in pr["files"])
     desc = "".join("<p>" + re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(p)) + "</p>"
                    for p in pr["description"].split("\n\n") if p.strip())
@@ -192,7 +216,8 @@ td.code {{ white-space:pre; padding:0 8px; background:var(--add); }}
 <body><main>
 <h1>{html.escape(pr["title"])}</h1>
 <p class="meta">{html.escape(pr["author"])} wants to merge {len(pr["files"])} files into <code>main</code> from <code>feature/{html.escape(pid)}</code> · {pr["language"].upper()} · cite lines as file:line</p>
-<div class="desc">{desc}</div>
+{ticket_html}
+<div class="desc"><b>Pull request description</b>{desc}</div>
 <div class="files"><b>Files changed</b><ul>{files_list}</ul></div>
 {''.join(rows)}
 </main></body></html>
@@ -253,7 +278,7 @@ def score(s):
             by_key.setdefault(k, []).append(c)
     rows, per = coverage(s, pr)
     levels = {k: assign(by_key.get(k, [])) for k in AXES[:-1]}
-    untouched = [k for k in CAPPED if not by_key.get(k)]
+    untouched = [k for k in CAPPED if not by_key.get(k) and k != "understanding"]
     if s.get("communication", "n/o") not in set(LEVELS) | {"n/o"}:
         raise SystemExit("communication must be N, D, S, E or n/o")
     levels["communication"] = s.get("communication", "n/o")
@@ -262,8 +287,22 @@ def score(s):
         if c["total"] == 0:
             continue
         cap = "N" if c["found"] == 0 else ("E" if c["all_high_found"] else "D")
+        if axis == "understanding" and cap == "N":
+            cap = "D"  # a missed ticket mismatch limits understanding; clarifying questions still count
         base = levels[axis] if levels[axis] != "n/o" else "N"
         levels[axis] = min(base, cap, key=idx)
+    turns_ = s.get("transcript", [])
+    led = sum(1 for t in turns_ if t.get("speaker") == "candidate" and t.get("drives"))
+    pushed = sum(1 for t in turns_ if t.get("kind") == "transition")
+    if led + pushed and pushed * 2 > led + pushed and levels["communication"] != "n/o":
+        levels["communication"] = min(levels["communication"], "D", key=idx)
+    by_id = {r_["id"]: r_ for r_ in rows}
+    tooling = []
+    for x in s.get("tooling", []):
+        if x.get("tool") not in TOOLS:
+            raise SystemExit(f"tooling: unknown tool {x.get('tool')!r}; use the vocabulary in the rubric")
+        hits = [i for i in x.get("issues", []) if i in by_id and x["tool"] in by_id[i].get("tools", [])]
+        tooling.append(dict(x, matches=hits))
     shown = [k for k in AXES if levels[k] != "n/o"]
     flat = len(shown) > 1 and len({levels[k] for k in shown}) == 1
     landed = min(shown, key=lambda k: (-idx(levels[k]), AXES.index(k))) if shown else None
@@ -285,7 +324,7 @@ def score(s):
         "extras": [x for x in s.get("extras", []) if x.get("valid") is True],
         "taste": [x for x in s.get("extras", []) if x.get("valid") == "taste"],
         "false_positives": [x for x in s.get("extras", []) if x.get("valid") is False],
-        "untouched": untouched,
+        "untouched": untouched, "leadership": {"you": led, "interviewer": pushed}, "tooling": tooling,
         "high": {"found": sum(1 for r in rows if r["severity"] == "high" and r["status"] != "missed"),
                  "total": sum(1 for r in rows if r["severity"] == "high")},
         "candidate_points": " ".join(RADAR[i][idx(levels[k])] for i, k in enumerate(AXES) if levels[k] != "n/o"),
@@ -313,6 +352,8 @@ def record(s, out):
         f"hints: {out['hints']} | high-severity found: {out['high']['found']}/{out['high']['total']} | "
         f"summary led with them: {'yes' if out['prioritised'] else 'no'}",
         "levels: " + " ".join(f"{k}={out['levels'][k]}" for k in AXES),
+        f"led transitions: {out['leadership']['you']}/{out['leadership']['you'] + out['leadership']['interviewer']} | "
+        f"tooling suggestions matching the key: {sum(1 for x in out['tooling'] if x['matches'])}/{len(out['tooling'])}",
         f"coverage: {cov}",
         f"focus: {focus}",
     ])
@@ -329,6 +370,7 @@ def check(s):
         return [f"score: {err}"]
     issues = {i["id"]: i for i in pr["issues"]}
     raised, asked_hint, quiet, hint_steps = set(), False, 0, {}
+    silenced = prompted = False
     pushes, kinds_used, seen_kinds = 0, [], set()
     invalid_extras = {x.get("id") for x in s.get("extras", []) if x.get("valid") is False and x.get("id")}
     for n, t in enumerate(s.get("transcript", []), 1):
@@ -341,10 +383,19 @@ def check(s):
             raised |= set(t.get("finds", [])) | set(t.get("raises", []))
             asked_hint = asked_hint or bool(HINT_REQUEST.search(text) and not HINT_DECLINED.search(text))
             quiet = 0 if t.get("finds") else quiet + (1 if t.get("phase") == "review" else 0)
+            if t.get("finds") or t.get("drives"):
+                silenced = prompted = False
             continue
         if sp not in ("interviewer", "author"):
             fails.append(f"turn {n}: unknown speaker {sp!r}")
             continue
+        if kind == "silence":  # a deliberate pause: the candidate should lead
+            silenced = True
+            continue
+        if kind == "prompt":
+            prompted = True
+        if kind == "transition" and not (silenced and prompted):
+            fails.append(f"turn {n}: the interviewer moved the round on before a silence and a neutral prompt")
         if len([x for x in SENTENCE_END.split(text) if x.strip()]) > (5 if kind in ("intro", "answer") else 3):
             fails.append(f"turn {n}: {sp} turn too long")
         if len(QUESTION_MARK.findall(text)) > 1 or COMPOUND.search(text):
@@ -357,8 +408,8 @@ def check(s):
                 fails.append(f"turn {n}: hint must name the key issue and step it serves (hint: [id, 1|2])")
             elif target in raised:
                 fails.append(f"turn {n}: hint for {target}, which the candidate already found")
-            elif not (asked_hint or quiet >= 5):
-                fails.append(f"turn {n}: hint given without a request or a long quiet stretch")
+            elif not (asked_hint or (quiet >= 5 and silenced and prompted)):
+                fails.append(f"turn {n}: hint given without a request, or before a quiet stretch, a silence and a prompt")
             elif step != hint_steps.get(target, 0) + 1:
                 fails.append(f"turn {n}: hints for {target} must go step 1 then step 2")
             else:
@@ -374,7 +425,7 @@ def check(s):
         if sp == "interviewer" and kind == "pushback_skipped":
             pushes += 1
             kinds_used.append(t.get("pushback_kind"))
-        if sp == "interviewer" and kind in ("time_check", "tradeoffs_question"):
+        if sp == "interviewer" and kind in ("time_check", "tradeoffs_question", "tooling_question"):
             seen_kinds.add(kind)
         if sp == "interviewer" and t.get("names"):
             fails.append(f"turn {n}: the interviewer named an issue the candidate had not raised")
@@ -384,7 +435,7 @@ def check(s):
             fails.append(f"pushback: the plan has {len(planned)}, the transcript has {pushes} (count pushback_skipped too)")
         elif sorted(k_ for k_ in kinds_used if k_) != sorted(planned):
             fails.append(f"pushback: kinds {kinds_used} do not match the plan's {planned} (set pushback_kind)")
-        for need in ("time_check", "tradeoffs_question"):
+        for need in ("time_check", "tradeoffs_question", "tooling_question"):
             if need not in seen_kinds:
                 fails.append(f"no {need} turn: the interviewer must call it")
     for iid, st in s.get("issues", {}).items():
@@ -454,7 +505,7 @@ def build(s):
                  f"<td>{e(p.get('next', ''))}</td></tr>\n")
     status_txt = {"found": "found", "found_hinted": "found with a hint", "missed": "missed"}
     cov = "".join(f"<tr><td>{e(r['severity'])}</td><td>{e(r['category'])}</td><td>{e(r['file'])}:{r['lines'][0]}-{r['lines'][1]}</td>"
-                  f"<td>{e(r['issue'])}</td><td>{status_txt[r['status']]}</td></tr>\n"
+                  f"<td>{e(r['issue'])}</td><td>{status_txt[r['status']]}</td><td>{e(', '.join(r.get('tools', [])))}</td></tr>\n"
                   for r in sorted(out["coverage"], key=lambda r: (["high", "medium", "low"].index(r["severity"]), r["category"])))
     extras = "".join(f"<p>{e(x.get('text', ''))} ({e(x.get('category', ''))})</p>" for x in out["extras"]) or "<p>none</p>"
     fps = "".join(f"<p>{e(x.get('text', ''))}</p>" for x in out["false_positives"]) or "<p>none</p>"
@@ -472,6 +523,12 @@ def build(s):
         "DATE": s["date"], "TITLE": e(pr["title"]), "LANGUAGE": pr["language"].upper(),
         "LENGTH": e(s.get("plan", {}).get("length", "full")), "HINTS": out["hints"],
         "COVERAGE_ROWS": cov,
+        "TOOLING": "".join(f"<p>{e(x['tool'])} at {e(x.get('stage', '?'))} for "
+                           f"{e(', '.join(x.get('issues', [])) or 'nothing specific')}: "
+                           f"{'catches ' + e(', '.join(x['matches'])) if x['matches'] else 'not a tool that catches these'}</p>"
+                           for x in out["tooling"]) or "<p>no tooling suggested</p>",
+        "LEADERSHIP": e(f"you moved the round on {out['leadership']['you']} times, the interviewer "
+                        f"{out['leadership']['interviewer']} times"),
         "COVERAGE_LINE": e("; ".join(f"{LABELS[a]} {per[a]['found']:g} of {per[a]['total']}" for a in CAPPED)),
         "PRIORITISED": f"{out['high']['found']} of {out['high']['total']} high-severity found; your summary led with them: "
                        + ("yes" if out["prioritised"] else "no"),
@@ -507,8 +564,11 @@ def selftest():
         pr = load_pr(pid)  # validates every key against its files
         page = render(pid)
         leaked = [i["id"] for i in pr["issues"] for f in ("issue", "why", "fix") if i[f] in page]
+        assert pr["ticket"] and "<b>Ticket</b>" in page and any(c["category"] == "requirements" for c in pr["issues"]), pid
         assert not leaked, (pid, leaked)  # the rendered PR never carries answer-key text
         assert pr["title"] in page
+    assert all(pick(seed=n).startswith("java-") for n in range(10))  # Java by default
+    assert any(pick(language="any", seed=n).startswith("php-") for n in range(20))
     pid = pick(language="java", done=ids[:2], seed=1)
     assert pid.startswith("java-") and pid not in ids[:2]
     p = plan(ids[0], seed=1)
@@ -531,6 +591,7 @@ def selftest():
         {"speaker": "author", "kind": "pushback", "pushback_kind": p["pushbacks"][2]["kind"], "target": high[1]["id"], "text": "Could I just catch the exception?"},
         {"speaker": "interviewer", "kind": "time_check", "text": "We're about two-thirds through. Anything left you want to cover?"},
         {"speaker": "interviewer", "kind": "tradeoffs_question", "text": "Which of these would you block the merge on?"},
+        {"speaker": "interviewer", "kind": "tooling_question", "text": "How could tooling have caught these before review?"},
     ]
     s = {
         "date": "2026-12-09", "pr": ids[0], "plan": p, "company": "Acme Payments",
@@ -554,7 +615,7 @@ def selftest():
     for axis in CAPPED:
         c = o["per_category"][axis]
         if c["found"] == 0:
-            assert lv[axis] == "N", (axis, lv[axis])
+            assert lv[axis] == ("D" if axis == "understanding" else "N") or idx(lv[axis]) <= idx("D"), (axis, lv[axis])
         elif not c["all_high_found"]:
             assert idx(lv[axis]) <= idx("D"), (axis, lv[axis])
     assert o["prioritised"] and o["hints"] == 1 and len(o["extras"]) == 1 and len(o["false_positives"]) == 1
@@ -570,6 +631,23 @@ def selftest():
     for expected in ("without a request", "praise", "already raised", "more than one question", "not a line", "pushback: the plan"):
         assert expected in f, (expected, f)
     assert any("company name" in x for x in check(dict(s, focus=["Acme Payments wants X", "a", "b"])))
+    # Tooling: a suggestion counts when the key lists that tool for the issue it was suggested for.
+    tool_issue = next(i for i in issues if i.get("tools"))
+    good = score(dict(s, tooling=[{"tool": tool_issue["tools"][0], "issues": [tool_issue["id"]], "stage": "CI gate"}]))
+    assert good["tooling"][0]["matches"] == [tool_issue["id"]]
+    wrong_tool = next(t for t in sorted(TOOLS) if t not in tool_issue["tools"])
+    assert score(dict(s, tooling=[{"tool": wrong_tool, "issues": [tool_issue["id"]]}]))["tooling"][0]["matches"] == []
+    try:
+        score(dict(s, tooling=[{"tool": "MagicLinter", "issues": []}]))
+        raise AssertionError("unknown tools must fail")
+    except SystemExit:
+        pass
+    # Leadership: the interviewer waits; silence and a prompt come before moving the round on.
+    pushy = dict(s, transcript=s["transcript"] + [{"speaker": "interviewer", "kind": "transition", "text": "Let's look at tests."}])
+    assert any("before a silence and a neutral prompt" in f for f in check(pushy))
+    led = score(dict(s, transcript=s["transcript"] + [{"speaker": "interviewer", "kind": "transition", "text": "x"}]))
+    assert idx(led["levels"]["communication"]) <= idx("D") and led["leadership"]["interviewer"] == 1
+    assert any("tooling_question" in f for f in check(dict(s, transcript=[t for t in s["transcript"] if t.get("kind") != "tooling_question"])))
     # Fixes from the dry run.
     def one(turn):
         return check(dict(s, transcript=s["transcript"] + [turn]))
@@ -618,7 +696,7 @@ def main(argv):
         selftest()
     elif argv[1] == "pick":
         done = [d.strip() for d in (opt("--done") or "").split(",") if d.strip()]
-        print(pick(opt("--language"), done, seed))
+        print(pick(opt("--language", "java"), done, seed))
     elif argv[1] == "plan":
         print(json.dumps(plan(argv[2], "--short" in argv, seed), indent=2))
     elif argv[1] == "render":

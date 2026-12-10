@@ -17,7 +17,7 @@ pins the cases.
 | tests | Tests and docs | Missing cases, weak assertions, wrong docs |
 | coaching | Coaching | Constructive, explains why, suggests a fix, prioritises, handles the author's pushback |
 | tradeoffs | Trade-offs | Weighs fix options and their costs; knows what to fix now and what can wait |
-| communication | Communication | Thinks out loud, structures the review, manages the time; rated once from the whole round |
+| communication | Leadership and communication | Leads the round, narrates, validates choices with the interviewer, manages the time; rated once from the whole round |
 
 ## Level anchors
 
@@ -29,8 +29,8 @@ pins the cases.
 | readability | No comments, or taste-only nitpicks | Points at issues without saying why | Concrete improvements with reasons, separated from blocking issues | Ties structure to how the code will change, suggests the smallest good refactor |
 | tests | Ignores tests and docs | Notes tests are thin | Names the missing cases and weak assertions, and the wrong doc | Proposes the test that would have caught each bug |
 | coaching | Blunt or vague, or rewrites the code for them | Polite but unprioritised, fixes without why | Explains why, suggests fixes, separates must-fix from nice-to-have, answers pushback with reasons | Adapts to the author, turns pushback into learning, leaves them able to find the next one alone |
-| tradeoffs | No options weighed | Names an alternative | Weighs options and their costs for the main fixes | Decides what blocks the merge and what becomes a follow-up, and defends it |
-| communication | Silent reading, or a monologue | Thinks aloud in places, loses time | Structured: says the plan, works through it, keeps time | Summarises clearly, checks with the interviewer, covers the whole PR in time |
+| tradeoffs | No options weighed | Names an alternative, or "use Sonar" | Weighs fix options and costs; maps specific tools to the issues they would catch | Decides what blocks the merge and what becomes a follow-up, and places tools at the right stage (IDE, pre-commit, CI gate, review) with their cost |
+| communication | Waits to be led, silent reading, or a monologue | Thinks aloud, but the interviewer moves the round on | Leads: says the plan, works through it, checks choices with the interviewer, keeps time | Drives the whole round, summarises clearly, covers the whole PR in time |
 
 ## Coverage and the caps
 
@@ -39,6 +39,9 @@ model records each issue the candidate raised as `found` or `found_hinted` (afte
 extra point as an extra with `valid`: `true` (a real problem the key lacks), `"taste"` (a preference,
 not a defect) or `false` (not actually a problem).
 
+- **Requirements:** the key's `requirements` issues are mismatches between the ticket and the code;
+  they feed understanding (finding none caps understanding at Developing, not Novice, since the
+  clarifying questions still count).
 - **Coverage** per category counts `found` as 1 and `found_hinted` as 0.5; valid extras are listed but
   don't change coverage.
 - **Caps** on bugs, security, readability and tests: with nothing found in the category, the axis is
@@ -52,6 +55,21 @@ not a defect) or `false` (not actually a problem).
 Rate each contribution by the level its content demonstrates. A contribution can rate several axes
 (`also`). An axis's level is the highest level demonstrated, lowered by one for a later weaker
 contribution on the same point, then capped by coverage. Never shown is `n/o`.
+
+## Tooling
+
+Every key issue lists the tools that would realistically catch it (`tools`), from a fixed vocabulary:
+Error Prone, SpotBugs, Find Security Bugs, PMD, Checkstyle, google-java-format, Semgrep, SonarQube, PIT,
+pre-commit, IntelliJ inspections, Digma, OWASP Dependency-Check, AI code review, PHPStan, Psalm,
+PHP_CodeSniffer, Infection, unit test, integration test, code review. The candidate's suggestions are
+matched against it: a suggestion counts when that tool is listed for an issue it was suggested for.
+A requirements mismatch is caught by tests and review, not by static tools.
+
+## Leadership
+
+The candidate leads; the interviewer waits, then stays silent, then prompts, and only then moves the
+round on or hints. When the interviewer moved the round on more often than the candidate did,
+communication caps at Developing.
 
 ## Hints
 

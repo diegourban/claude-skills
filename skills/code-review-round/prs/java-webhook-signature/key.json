@@ -15,7 +15,8 @@
       "hints": [
         "Think about what an attacker can measure, not only what the method returns.",
         "How long does the comparison take when the first character is wrong versus the last?"
-      ]
+      ],
+      "tools": ["Find Security Bugs", "Semgrep"]
     },
     {
       "id": "no-timestamp-tolerance",
@@ -29,7 +30,8 @@
       "hints": [
         "The description makes a claim about replay. Test it against the code.",
         "What stops someone resending yesterday's exact request, header and all?"
-      ]
+      ],
+      "tools": ["unit test", "AI code review", "code review"]
     },
     {
       "id": "verification-fails-open",
@@ -43,7 +45,8 @@
       "hints": [
         "Trace the control flow when verify does not return normally.",
         "Send a request with no signature header at all. What status do you get?"
-      ]
+      ],
+      "tools": ["unit test", "AI code review", "code review"]
     },
     {
       "id": "hex-drops-leading-zeros",
@@ -57,7 +60,8 @@
       "hints": [
         "Check the length of the string sign() returns for a few different payloads.",
         "What does Integer.toHexString(0x0a) return, and what would a standard hex encoder produce?"
-      ]
+      ],
+      "tools": ["Find Security Bugs", "SonarQube", "unit test"]
     },
     {
       "id": "platform-default-charset",
@@ -71,7 +75,8 @@
       "hints": [
         "Look at every conversion between String and bytes.",
         "Would the same body produce the same HMAC on every machine?"
-      ]
+      ],
+      "tools": ["Error Prone", "SpotBugs", "IntelliJ inspections"]
     },
     {
       "id": "positional-header-array",
@@ -85,7 +90,8 @@
       "hints": [
         "Read verify() without looking at parseHeader. Is it clear what parts[1] is?",
         "What type would make the header's fields self-describing?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
     },
     {
       "id": "magic-status-codes",
@@ -99,7 +105,8 @@
       "hints": [
         "Look at the handler's return values.",
         "How would a caller know the full set of values handle can return?"
-      ]
+      ],
+      "tools": ["Checkstyle", "SonarQube", "code review"]
     },
     {
       "id": "test-oracle-is-code-under-test",
@@ -113,7 +120,8 @@
       "hints": [
         "Where does the test's expected value come from?",
         "Would this test catch a bug inside sign()?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
     },
     {
       "id": "tampered-test-does-not-tamper",
@@ -127,7 +135,8 @@
       "hints": [
         "Read each test's name, then only its last line.",
         "In the tampered test, which body is signed and which is verified?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
     },
     {
       "id": "readme-wrong-header-name",
@@ -141,7 +150,38 @@
       "hints": [
         "Compare the strings in the README with the constants in the code.",
         "Which header does handle() actually receive in the usage example?"
-      ]
+      ],
+      "tools": ["AI code review", "code review"]
+    },
+    {
+      "id": "rotation-multiple-v1-ignored",
+      "category": "requirements",
+      "severity": "medium",
+      "file": "src/main/java/com/example/webhooks/WebhookVerifier.java",
+      "lines": [29, 36],
+      "issue": "parseHeader keeps only the last v1 entry, overwriting earlier ones, so during secret rotation a request is rejected whenever the matching signature is not the last one; the ticket says any v1 may match.",
+      "why": "Every secret rotation turns into a burst of 401s for genuine events, the provider retries for 24 hours, and payment status updates stall.",
+      "fix": "Collect every v1 value into a list and accept the request if any of them matches (with a constant-time compare); test a header with two v1 entries in both orders.",
+      "hints": [
+        "Re-read the acceptance criterion about secret rotation and trace a header with two v1 entries through the parser.",
+        "What ends up in result[1] when v1 appears twice?"
+      ],
+      "tools": ["unit test", "code review", "AI code review"]
+    },
+    {
+      "id": "no-event-dedup",
+      "category": "requirements",
+      "severity": "high",
+      "file": "src/main/java/com/example/webhooks/WebhookHandler.java",
+      "lines": [27, 28],
+      "issue": "Every verified delivery is passed to the processor; nothing records processed event ids, so a provider retry of an event already handled is processed again, which the ticket forbids.",
+      "why": "The provider retries for 24 hours on any non-2xx or timeout, so the same capture or refund event can be applied twice and trigger duplicate fulfilment or ledger entries.",
+      "fix": "Extract the event id after verification, record it in a store with a unique constraint (kept at least 24 hours), and return 200 without processing when it is already there; test a repeated delivery.",
+      "hints": [
+        "Re-read the acceptance criterion about provider retries and find where the handler deals with them.",
+        "What happens when the same valid event arrives twice?"
+      ],
+      "tools": ["unit test", "code review", "AI code review"]
     }
   ]
 }

@@ -15,6 +15,7 @@ the script derives coverage, caps, levels, picks, the radar and the record.
   "communication": "S",
   "contributions": [{"key": "understanding", "level": "D"}, {"key": "coaching", "level": "S", "also": "tradeoffs"}],
   "issues": {"money-as-double": "found", "non-constant-time-compare": "found_hinted"},
+  "tooling": [{"tool": "Find Security Bugs", "issues": ["sql-injection"], "stage": "CI gate"}],
   "extras": [{"text": "helper name is unclear", "category": "readability", "valid": true}],
   "summary_order": ["money-as-double", "non-constant-time-compare"],
   "prose": {"bugs": {"quote": "verbatim", "why": "...", "next": "..."}},
@@ -51,4 +52,9 @@ Fields:
   block-or-wait question as `kind: tradeoffs_question`. Never set `names` on an interviewer turn: it
   marks the interviewer naming an unraised issue.
 - `model_comments`: three, each about an issue id in the key.
+- `tooling`: each tool the candidate suggested, from the rubric's vocabulary, with the key issue ids
+  it was suggested for and the stage (`IDE`, `pre-commit`, `CI gate`, `review`, `runtime`).
+- Interviewer turns may also be `kind: silence` ("…"), `prompt` (a neutral "where next?"),
+  `transition` (the interviewer moved the round on) and `tooling_question`. Candidate turns that move
+  the round on carry `drives: true`.
 - Never put contact details or the company name in the focus points or anywhere in the record.

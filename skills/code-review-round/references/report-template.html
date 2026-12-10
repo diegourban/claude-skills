@@ -86,10 +86,11 @@
   <div class="card">
     <p><b>By category:</b> {{COVERAGE_LINE}}</p>
     <p><b>High-severity issues first in your summary to the author:</b> {{PRIORITISED}}</p>
+    <p><b>Leading the round:</b> {{LEADERSHIP}}</p>
   </div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Severity</th><th>Category</th><th>Where</th><th>Issue</th><th>You</th></tr></thead>
+      <thead><tr><th>Severity</th><th>Category</th><th>Where</th><th>Issue</th><th>You</th><th>Tools that catch it</th></tr></thead>
       <tbody>
         <!-- One row per planted issue, high severity first. -->
         {{COVERAGE_ROWS}}
@@ -101,6 +102,12 @@
     {{EXTRAS}}
     <p><b>Raised but not actually a problem:</b></p>
     {{FALSE_POSITIVES}}
+  </div>
+
+  <h2>Tooling you suggested</h2>
+  <div class="card">
+    <!-- <p>tool at stage for issues: catches ... | not a tool that catches these</p> -->
+    {{TOOLING}}
   </div>
 
   <h2>At a glance</h2>
