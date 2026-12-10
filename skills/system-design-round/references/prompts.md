@@ -109,6 +109,12 @@ Per prompt, the JSON block holds:
    "text": "an immutable history kept for seven years",
    "axis": "security",
    "key": false
+  },
+  {
+   "id": "holds",
+   "text": "holds on pending withdrawals and handling of reversed top-ups so the balance never goes negative",
+   "axis": "reliability",
+   "key": false
   }
  ],
  "probes": {
@@ -124,7 +130,7 @@ Per prompt, the JSON block holds:
   ]
  },
  "curveballs": [
-  "payday: transfers jump tenfold for an hour"
+  "a payroll partner moves payday: transfers jump tenfold for an hour, well beyond the stated fivefold peak"
  ],
  "pitfalls": [
   "a mutable balance column updated without a lock",
@@ -133,17 +139,17 @@ Per prompt, the JSON block holds:
   "treating top-ups as instant and final"
  ],
  "reference": {
-  "simple": "One wallet service and one PostgreSQL database: accounts with a balance column, an append-only entries table, and an idempotency table with a unique (user, key). A transfer locks the source account row (SELECT ... FOR UPDATE), checks the balance and limit, writes both entries and updates both balances in one transaction. Top-ups and withdrawals are rows with a status that a worker moves on as the provider and bank reply.",
+  "simple": "One wallet service and one PostgreSQL database: accounts with a balance column, an append-only entries table, and an idempotency table with a unique (user, key), all written in the same transaction. A transfer either locks both account rows in account-id order (so A to B and B to A cannot deadlock) or debits with a conditional UPDATE ... WHERE balance >= amount, then writes both entries. Top-ups and withdrawals are rows with a status that a worker moves on as the provider and bank reply; a pending withdrawal places a hold on the balance.",
   "components": [
    "API gateway with authentication and step-up for withdrawals",
    "wallet service (accounts, transfers, limits)",
-   "PostgreSQL: accounts, ledger entries, idempotency keys (later partitioned by account id)",
+   "PostgreSQL: accounts, ledger entries and idempotency keys in the same transaction (later partitioned by account id)",
    "funding service: card provider top-ups and bank payout batches as state machines",
    "reconciliation job comparing ledger, balances, provider and bank",
    "outbox and queue for events and notifications",
    "read replica or cache for history and balance reads"
   ],
-  "mermaid": "flowchart LR\n  U[User app] --> GW[API gateway]\n  GW --> WS[Wallet service]\n  WS --> DB[(Accounts + ledger)]\n  WS --> IK[(Idempotency keys)]\n  WS --> FS[Funding service]\n  FS --> CP[Card provider]\n  FS --> BK[Bank batches]\n  REC[Reconciliation] --> DB\n  REC --> FS\n  WS --> OB[(Outbox)]\n  OB --> Q[[Queue]]\n  Q --> N[Notifications]"
+  "mermaid": "flowchart LR\n  U[User app] --> GW[API gateway]\n  GW --> WS[Wallet service]\n  WS --> DB[(Accounts, ledger, idempotency keys)]\n  WS --> RR[(Read replica / cache)]\n  WS --> FS[Funding service]\n  FS --> CP[Card provider]\n  FS --> BK[Bank batches]\n  REC[Reconciliation] --> DB\n  REC --> FS\n  WS --> OB[(Outbox)]\n  OB --> Q[[Queue]]\n  Q --> N[Notifications]"
  }
 }
 ```

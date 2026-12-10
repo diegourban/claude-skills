@@ -50,7 +50,7 @@ without retries) or `missed`. Three fixed checklists come from the round's own e
 Caps (applied after rating; `covered_probe` and `partial` count half):
 
 - **requirements:** no hidden requirement uncovered: Novice; fewer than half: at most Developing; under
-  two points on the requirements three: at most Developing.
+  two points on the requirements four: at most Developing.
 - **Each axis with must-cover items:** none covered: Novice; any `key` item not `covered` outright: at
   most Developing.
 - **observability:** none of the four: Novice; fewer than four covered outright: at most Developing.

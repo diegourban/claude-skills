@@ -1,7 +1,7 @@
 ---
 name: system-design-round
 version: "1.0"
-description: Runs a mock system design interview round in English with two interviewers: one leads with a deliberately vague prompt (payment links, webhook delivery, payouts, an idempotent payments API, a rate limiter, fraud scoring, reconciliation, notifications) and answers clarifying questions from a hidden brief, the other probes scale, failure, security and observability, with a planned curveball. The candidate draws in Excalidraw and pastes screenshots, or talks while Claude keeps a Mermaid diagram. The debrief gives the interviewers' notes (no verdict), coverage of hidden requirements, must-cover items and the observability and scaling checklists, a named-technology table, nine axes rated with quotes, and your diagram beside a reference design. Use when the user says "practise a system design interview", "mock system design round", "design X with me like an interview", or names a system design round to prepare for. Voice or typed chat.
+description: Runs a mock system design interview round in English with two interviewers: one leads with a deliberately vague prompt (a wallet, payment links, webhook delivery, payouts, an idempotent payments API, a rate limiter, fraud scoring, reconciliation, notifications) and answers clarifying questions from a hidden brief, the other probes scale, failure, security and observability, with a planned curveball. The candidate draws in Excalidraw and pastes screenshots, or talks while Claude keeps a Mermaid diagram. The debrief gives the interviewers' notes (no verdict), coverage of hidden requirements, must-cover items and the observability and scaling checklists, a named-technology table, nine axes rated with quotes, and your diagram beside a reference design. Use when the user says "practise a system design interview", "mock system design round", "design X with me like an interview", or names a system design round to prepare for. Voice or typed chat.
 argument-hint: "[<prompt id>] [short] [voice] + optional last session record"
 ---
 
@@ -61,7 +61,7 @@ candidate's diagram beside a reference design. No verdict.
 - A prompt id picks that prompt; otherwise `pick` chooses `wallet` until it has been done once, then
   one not in the records.
 - `short`: about 45 minutes instead of 75 (two deep-dive probes, a shorter self-evaluation).
-- `voice`: no drawing; Claude keeps the Mermaid diagram from speech (rule 7).
+- `voice`: no drawing; Claude keeps the Mermaid diagram from speech (rule 8).
 
 ## Keywords (candidate says, at any time)
 
@@ -109,7 +109,7 @@ Probe keys and access patterns once. Rate api_data.
 Expect a simple, workable design first (one service and a database is fine) before any scaling; mark
 `simple_first` (`covered`, `partial`, `missed`). Jumping straight to queues, shards and many services
 counts against architecture. In Excalidraw mode, ask for the screenshot (record a checkpoint). Apply
-the technology probe (rule 5). Rate architecture.
+the technology probe (rule 6). Rate architecture.
 
 ### Deep dive
 
@@ -119,7 +119,7 @@ Let the candidate scale their own design first. Then the plan's `deep_dive_opens
 The plan always has a concurrency probe (Leslie) and a failure-mode probe (Dennis), adapted to this
 design, plus one prompt-specific probe in a full round. Ask them in order (`kind: probe`,
 `probe: <n>`), with follow-ups where an answer is vague. Then deliver the plan's curveball
-(`kind: curveball`) in the interviewer's own words. Near the end of the deep dives, one interviewer
+(`kind: curveball`), from the plan's `curveball_by` interviewer, in their own words. Near the end of the deep dives, one interviewer
 gives a time cue in character (`kind: time_check`). Rate scalability, reliability and security, and mark
 the scaling five as they come up.
 
@@ -167,7 +167,8 @@ Session record (last block of the report; no company name):
 system-design-round record v1
 date: <YYYY-MM-DD> | prompt: <id> | length: <full|short> | hints: <n> | mode: <screenshots|voice (mermaid)>
 levels: requirements=<N|D|S|E|n/o> api_data=<..> architecture=<..> scalability=<..> reliability=<..> security=<..> observability=<..> tradeoffs=<..> communication=<..>
-coverage: hidden=<k>/<n> key=<k>/<n> observability=<k>/4 scaling=<k>/5
+led transitions: <k>/<n> | simple first: <covered|partial|missed>
+coverage: hidden=<k>/<n> key=<k>/<n> observability=<k>/4 scaling=<k>/5 requirements-checklist=<k>/4
 focus: 1) <axis: concrete gap> 2) <..> 3) <..>
 ```
 
@@ -179,7 +180,7 @@ written.
 Input:
 > Practise a system design interview.
 
-1. `pick` returns `<prompt>`; `plan` has Dennis opening the deep dives, three probes and a curveball.
+1. `pick` returns `<prompt>`; `plan` has Dennis opening the deep dives, the concurrency, failure and prompt probes, and a curveball from Leslie.
 2. Leslie gives the vague prompt. The candidate asks about volume and delivery guarantees; Leslie
    reveals those two hidden facts and nothing else.
 3. API and data model, then the high-level design; the candidate pastes a screenshot and says "a queue";
@@ -192,7 +193,7 @@ Input:
 
 ## Reference files
 
-- `references/prompts.md`: eight original prompts with hidden briefs, must-cover items, probes,
+- `references/prompts.md`: nine original prompts (the wallet first) with hidden briefs, must-cover items, probes,
   pitfalls and reference designs.
 - `references/rubric.md`: axes, anchors, caps, the two checklists, hints, the technology probe, notes.
 - `scripts/report.py`: `pick`, `plan`, `score`, `check`, `build`, `selftest`.

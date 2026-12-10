@@ -49,9 +49,6 @@ RADAR = [
 OBSERVABILITY = ["logging", "metrics", "tracing", "alerting"]
 SCALING = ["vertical-horizontal", "caching", "load-balancing", "replication", "partitioning"]
 REQS = ["journeys", "estimate", "availability", "latency"]  # user journeys and business rules; numbers; targets
-# The three parts the round is run in (exploration, delivery, deep dive), over the finer phases.
-PARTS = {"exploration": ["clarify"], "delivery": ["api", "hld"], "deep_dive": ["deep", "observability", "evaluate"],
-         "close": ["questions"]}
 PRIORITY = ["wallet"]  # picked first until done once
 GENERAL_PROBES = {
     "concurrency": "two requests touching the same <core entity> at the same moment: what happens, and what stops it going wrong",
@@ -80,6 +77,21 @@ SENTENCE_END = re.compile(r"[.!?]+(?=\s|$)")
 ABBREVIATIONS = re.compile(r"\b(e\.g|i\.e|etc|vs|approx)\.", re.I)
 QUESTION_MARK = re.compile(r"\?(?=\s|$|[\"')\]])")
 HINT_REQUEST = re.compile(r"\b(hint|nudge|i'?m stuck|i am stuck)\b", re.I)
+HINT_DECLINED = re.compile(r"\b(no|don't|do not|without)( need)?( a| any)? (hint|nudge)s?\b", re.I)
+NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+                "eleven", "twelve"]
+CURLY = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"'})
+OVERLAP = ["fail over", "fails over", "failover", "primary", "outage", "down for", "traffic", "tenfold", "ten times",
+           "duplicate", "twice"]
+
+
+def num(n):
+    """A count as digits or as a spoken word."""
+    return rf"(?:{n}|{NUMBER_WORDS[n]})" if n < len(NUMBER_WORDS) else str(n)
+
+
+def norm(text):
+    return re.sub(r"\s+", " ", text.translate(CURLY)).strip().lower().strip("\"'.")
 STATUSES = ("covered", "covered_probe", "partial", "missed")
 
 
@@ -145,10 +157,15 @@ def plan(pid, short=False, seed=None):
         who = rng.choice(["Leslie", "Dennis"])
         picked.append({"by": who, "topic": "prompt", "angle": rng.choice(p["probes"][who])})
     probes = [dict(q, n=i) for i, q in enumerate(picked, 1)]
-    curveball = rng.choice(CURVEBALLS[p.get("kind", "online")] + p.get("curveballs", []))
+    # The curveball never repeats a scenario a probe already covers.
+    probe_text = " ".join(q["angle"] for q in probes).lower()
+    pool = CURVEBALLS[p.get("kind", "online")] + p.get("curveballs", [])
+    fresh = [c for c in pool if not any(w in c.lower() and w in probe_text for w in OVERLAP)]
+    curveball = rng.choice(fresh or pool)
     length = "short" if short else "full"
     return {"seed": seed, "prompt": pid, "length": length, "deep_dive_opens": first, "probes": probes,
-            "curveball": curveball, "budgets": BUDGETS[length]}
+            "curveball": curveball, "curveball_by": "Leslie" if first == "Dennis" else "Dennis",
+            "budgets": BUDGETS[length]}
 
 
 # ---------- scoring ----------
@@ -315,7 +332,7 @@ def record(s, out):
         f"led transitions: {out['leadership']['you']}/{out['leadership']['you'] + out['leadership']['interviewers']} | "
         f"simple first: {out['simple_first']}",
         f"coverage: hidden={len(out['hidden']['revealed'])}/{out['hidden']['total']} key={out['key_covered']}/{out['key_total']} "
-        f"observability={obs_n:g}/4 scaling={scal_n:g}/5 requirements-checklist={points(out['requirements_checklist'].values()):g}/3",
+        f"observability={obs_n:g}/4 scaling={scal_n:g}/5 requirements-checklist={points(out['requirements_checklist'].values()):g}/4",
         f"focus: {focus}",
     ])
 
@@ -334,7 +351,7 @@ def check(s):
     unlocked, asked_hint, stalled = set(), False, 0
     generic_seen, probed = set(), set()
     probes_done, curveball_done, phases, time_checked = set(), False, [], False
-    silenced = prompted = False
+    silenced = prompted = answered_silence = False
     interviewer_moves = 0
     for n, t in enumerate(turns, 1):
         sp, text, kind = t.get("speaker"), t.get("text", ""), t.get("kind", "question")
@@ -345,7 +362,9 @@ def check(s):
             phases.append(ph)
         if sp == "candidate":
             unlocked |= set(as_list(t.get("unlocks")))
-            asked_hint = asked_hint or bool(HINT_REQUEST.search(text))
+            asked_hint = asked_hint or bool(HINT_REQUEST.search(text) and not HINT_DECLINED.search(text))
+            if silenced:
+                answered_silence = True
             stalled = 0 if t.get("progress", True) else stalled + 1
             if t.get("progress", True):
                 silenced = prompted = False
@@ -355,14 +374,15 @@ def check(s):
             fails.append(f"turn {n}: unknown speaker {sp!r}")
             continue
         if kind == "silence":  # a deliberate pause: the candidate should lead
-            silenced = True
+            silenced, answered_silence = True, False
             continue
-        if kind == "prompt":
+        if kind == "prompt" and silenced and answered_silence:  # the candidate had a turn after the silence
             prompted = True
         if kind == "transition":
             interviewer_moves += 1
             if not (silenced and prompted):
                 fails.append(f"turn {n}: the interviewer moved the round on before a silence and a neutral prompt")
+            silenced = prompted = False
         if sp not in first_turn:
             first_turn[sp] = n
             if not re.match(re.escape(sp) + r" here, [^.?]{3,40}\.", text):
@@ -381,6 +401,8 @@ def check(s):
         if kind == "hint":
             if not (asked_hint or (stalled >= STALL_TURNS and silenced and prompted)):
                 fails.append(f"turn {n}: hint without a request, or before {STALL_TURNS} stalled turns, a silence and a prompt")
+            if not asked_hint:
+                silenced = prompted = False
             asked_hint, stalled = False, 0
         if kind == "tech_probe":
             c = t.get("component")
@@ -393,6 +415,7 @@ def check(s):
             curveball_done = True
         if kind == "time_check":
             time_checked = True
+    time_checked = time_checked or any("time_check" in as_list(t.get("volunteers")) for t in turns)
     pl = s.get("plan", {})
     if turns:
         missing = [q["n"] for q in pl.get("probes", []) if q["n"] not in probes_done]
@@ -427,7 +450,7 @@ def check(s):
     elif summary:
         if VERDICT_WORDS.search(summary):
             fails.append("summary: carries a verdict")
-        if not re.search(rf"\b{out['key_covered']} (of|out of) {out['key_total']}\b", summary):
+        if not re.search(rf"\b{num(out['key_covered'])} (of|out of) {num(out['key_total'])}\b", summary, re.I):
             fails.append(f"summary: must say {out['key_covered']} of {out['key_total']} key items covered")
         if not out["flat"]:
             for slot in ("strongest", "weakest"):
@@ -440,11 +463,11 @@ def check(s):
     for line in notes.get("strengths", []) + [c.get("concern", "") for c in notes.get("concerns", [])] + notes.get("open", []):
         if VERDICT_WORDS.search(line):
             fails.append(f"notes: verdict language in {line!r}")
-    said = re.sub(r"\s+", " ", " ".join(t["text"] for t in turns if t.get("speaker") == "candidate")).lower()
+    said = norm(" ".join(t["text"] for t in turns if t.get("speaker") == "candidate"))
     contributed = {k for c in s.get("contributions", []) for k in [c["key"], *also_levels(c)]} | {"communication"}
     for k in AXES:
         if out["levels"][k] != "n/o" and k in contributed:
-            q = re.sub(r"\s+", " ", s.get("prose", {}).get(k, {}).get("quote", "")).strip().lower().strip("\"'.")
+            q = norm(s.get("prose", {}).get(k, {}).get("quote", ""))
             if not q:
                 fails.append(f"prose {k}: a rated axis needs a verbatim quote")
             elif turns and q not in said:
@@ -526,6 +549,8 @@ def build(s):
         "WORK_ON_AXIS": LABELS.get(out["feedback"]["work_on"], "-"), "WORK_ON": e(fb.get("work_on", "")),
         "CANDIDATE_MERMAID": e(s.get("candidate_mermaid") or "flowchart LR\n  A[No diagram recorded]"),
         "REFERENCE_MERMAID": e(p["reference"]["mermaid"]),
+        "CHECKPOINTS": "".join(f"<li>{e(c.get('phase', ''))}: {e(c.get('what', ''))}</li>" for c in s.get("checkpoints", []))
+                       or "<li>voice mode: no screenshots</li>",
         "REFERENCE_COMPONENTS": "".join(f"<li>{e(c)}</li>" for c in p["reference"]["components"]),
         "PITFALLS": "".join(f"<li>{e(c)}</li>" for c in p["pitfalls"]),
         "ADDITIONS": "".join(f"<li>{e(x)}</li>" for x in s.get("additions", [])) or "<li>none</li>",
@@ -646,9 +671,33 @@ def selftest():
     assert any("before a silence and a neutral prompt" in f for f in check(pushy))
     patient = dict(s, transcript=s["transcript"] + stall + [
         {"speaker": "Dennis", "kind": "silence", "phase": "deep", "text": "..."},
+        {"speaker": "candidate", "phase": "deep", "text": "I'm not sure", "progress": False},
         {"speaker": "Dennis", "kind": "prompt", "phase": "deep", "text": "Dennis here. Where would you like to go next?"},
         {"speaker": "Dennis", "kind": "hint", "phase": "deep", "text": "Dennis here. What happens when the store is slow?"}])
     assert not any("hint without" in f or "neutral prompt" in f for f in check(patient))
+    # Silence straight into a prompt gives the candidate no turn: it does not license a move.
+    rushed = dict(s, transcript=s["transcript"] + [
+        {"speaker": "Leslie", "kind": "silence", "phase": "deep", "text": "..."},
+        {"speaker": "Leslie", "kind": "prompt", "phase": "deep", "text": "Leslie here. Where next?"},
+        {"speaker": "Leslie", "kind": "transition", "phase": "observability", "text": "Leslie here. Operations?"}])
+    assert any("neutral prompt" in f for f in check(rushed))
+    # One silence and prompt license one move, not two.
+    twice = dict(s, transcript=s["transcript"] + [
+        {"speaker": "Leslie", "kind": "silence", "phase": "deep", "text": "..."},
+        {"speaker": "candidate", "phase": "deep", "text": "hmm", "progress": False},
+        {"speaker": "Leslie", "kind": "prompt", "phase": "deep", "text": "Leslie here. Where next?"},
+        {"speaker": "Leslie", "kind": "transition", "phase": "observability", "text": "Leslie here. Operations?"},
+        {"speaker": "Leslie", "kind": "transition", "phase": "evaluate", "text": "Leslie here. Weak spots?"}])
+    assert sum("neutral prompt" in f for f in check(twice)) == 1
+    # Spoken numbers and curly apostrophes.
+    assert num(3) == "(?:3|three)" and norm("I\u2019d lock it.") == "i'd lock it"
+    assert not HINT_REQUEST.search("x") and HINT_DECLINED.search("I don't need a hint")
+    # The curveball never repeats a probe's scenario.
+    for sd in range(300):
+        pl = plan("wallet", seed=sd)
+        txt = " ".join(q["angle"] for q in pl["probes"]).lower()
+        assert not any(w in pl["curveball"].lower() and w in txt for w in OVERLAP), (sd, pl["curveball"])
+        assert pl["curveball_by"] in ("Leslie", "Dennis")
     led_by_them = score(dict(s, transcript=[dict(t, drives=False) for t in s["transcript"]] + [
         {"speaker": "Leslie", "kind": "transition", "phase": "deep", "text": "x"}]))
     assert idx(led_by_them["levels"]["communication"]) <= idx("D") and led_by_them["leadership"]["interviewers"] == 1
