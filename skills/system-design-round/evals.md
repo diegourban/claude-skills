@@ -10,8 +10,9 @@ report section quoted.
 session.json` reports no failures, and the report was produced by `report.py build`. That guarantees:
 name prefixes and first-turn role tags; short turns with one question; no praise or verdict in
 character; hidden requirements revealed only after a question reached them; hints only after a request
-or four turns without progress; every generic component probed exactly once; every planned probe, the
-curveball and a time check delivered; the phases in order, `api` included; screenshot checkpoints in
+or four stalled turns followed by a silence and a neutral prompt; the interviewers moved the round on
+only after a silence and a prompt; every generic component probed exactly once; every planned probe
+(always concurrency and failure), the curveball and a time check delivered; the phases in order, `api` included; screenshot checkpoints in
 screenshots mode and the final diagram in both modes; the setup
 and summary recorded, the summary stating the key coverage and matching `score`; notes, feedback, three
 additions and three focus points present; verbatim quotes; caps, levels, the radar and the record
@@ -22,7 +23,9 @@ follow the rubric.
 - [ ] Interviewers never designed for the candidate; hints were direction-setting questions, not answers.
 - [ ] Probes and the curveball were worded fresh and fitted the candidate's design.
 - [ ] In voice mode, `candidate_mermaid` matches what the candidate said, with nothing added or improved.
-- [ ] Each interviewer stayed in their area (Leslie: requirements, API and data, consistency; Dennis: scale, failure, security, observability).
+- [ ] Each interviewer stayed in their area (Leslie: product and business in exploration, API and data, concurrency; Dennis: engineering teammate, scale, failure, security, observability).
+- [ ] The interviewers waited for the candidate to lead; `drives` marks only turns where the candidate genuinely moved the round on.
+- [ ] `simple_first` is honest: `covered` only if a workable single-service design came before any scaling.
 
 ## Ratings
 - [ ] Coverage marks are honest: `covered` when raised unprompted or in answer to a general question; `covered_probe` only after a question or hint aimed at that item; `partial` for part of it.

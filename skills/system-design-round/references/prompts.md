@@ -1,6 +1,6 @@
 # Prompt bank
 
-Eight original system design prompts, payments-flavoured and company-neutral. `scripts/report.py`
+Nine original system design prompts, payments-flavoured and company-neutral. `scripts/report.py`
 reads each `## <id>:` heading and the JSON block under it, so keep that shape. Concepts follow the
 common four-step approach (use cases and constraints, high-level design, core components, scaling),
 credited in the README to the system-design-primer; nothing here is copied from it.
@@ -13,7 +13,140 @@ Per prompt, the JSON block holds:
 - `probes`: deep-dive angles per interviewer (angles, never lines to speak).
 - `curveballs`: scenario seeds `plan` can pick, beyond the general pool.
 - `pitfalls`: common mistakes, for the debrief.
-- `reference`: the reference design as a component list and a Mermaid diagram, shown only in the report.
+- `reference`: the reference design, shown only in the report: `simple` (the workable first version), a
+  component list and a Mermaid diagram of the scaled design.
+
+## wallet: Wallet
+```json
+{
+ "id": "wallet",
+ "title": "Wallet",
+ "kind": "online",
+ "say": "Design a wallet service, a bit like a PayPal balance, where users can add money, withdraw it and send it to each other.",
+ "hidden": [
+  {
+   "id": "volume",
+   "text": "10 million users; about 200 transfers per second at peak, five times that on paydays",
+   "trigger": "a question about scale or traffic"
+  },
+  {
+   "id": "currency",
+   "text": "one currency (EUR) for now; multi-currency is out of scope",
+   "trigger": "a question about currencies"
+  },
+  {
+   "id": "rules",
+   "text": "balances may never go negative; each user has a daily outgoing limit",
+   "trigger": "a question about business rules, limits or overdraft"
+  },
+  {
+   "id": "funding",
+   "text": "top-ups come from a card provider and withdrawals go out in bank batches; both take time and can fail or be reversed",
+   "trigger": "a question about how money gets in and out"
+  },
+  {
+   "id": "targets",
+   "text": "a transfer should complete in under 300ms at p99, availability 99.95%, and a balance must never be wrong",
+   "trigger": "a question about latency, availability or correctness targets"
+  },
+  {
+   "id": "history",
+   "text": "users see their full history, and regulation requires keeping every movement for seven years",
+   "trigger": "a question about history, audit or regulation"
+  }
+ ],
+ "must_cover": [
+  {
+   "id": "ledger",
+   "text": "an append-only double-entry ledger; balances derived from or reconciled against it",
+   "axis": "api_data",
+   "key": true
+  },
+  {
+   "id": "atomic-transfer",
+   "text": "debit and credit written in one transaction",
+   "axis": "reliability",
+   "key": true
+  },
+  {
+   "id": "no-double-spend",
+   "text": "concurrent transfers cannot overdraw an account (row lock, conditional update or serialisable transaction)",
+   "axis": "reliability",
+   "key": true
+  },
+  {
+   "id": "idempotent-moves",
+   "text": "idempotency keys on transfers, top-ups and withdrawals",
+   "axis": "api_data",
+   "key": true
+  },
+  {
+   "id": "async-funding",
+   "text": "top-ups and withdrawals as state machines (pending, completed, failed, reversed) reconciled with the provider and bank",
+   "axis": "architecture",
+   "key": true
+  },
+  {
+   "id": "authz",
+   "text": "users can only move their own money; stronger authentication for withdrawals and new payees",
+   "axis": "security",
+   "key": true
+  },
+  {
+   "id": "balance-read",
+   "text": "fast balance reads from a maintained balance column or cache, with the ledger as the source of truth",
+   "axis": "scalability",
+   "key": false
+  },
+  {
+   "id": "partitioning",
+   "text": "partitioning by account, and the trade-off for transfers across partitions (saga with compensation vs distributed transaction)",
+   "axis": "scalability",
+   "key": false
+  },
+  {
+   "id": "audit",
+   "text": "an immutable history kept for seven years",
+   "axis": "security",
+   "key": false
+  }
+ ],
+ "probes": {
+  "Leslie": [
+   "what a transfer request and response look like, and what a retry gets back",
+   "how a balance is computed and kept consistent with the ledger",
+   "a transfer between two accounts that live on different partitions"
+  ],
+  "Dennis": [
+   "the card provider confirms the same top-up twice",
+   "the database primary fails over in the middle of a transfer",
+   "how you would notice a balance that drifted from the ledger"
+  ]
+ },
+ "curveballs": [
+  "payday: transfers jump tenfold for an hour"
+ ],
+ "pitfalls": [
+  "a mutable balance column updated without a lock",
+  "debit and credit in separate transactions",
+  "no idempotency on transfers",
+  "treating top-ups as instant and final"
+ ],
+ "reference": {
+  "simple": "One wallet service and one PostgreSQL database: accounts with a balance column, an append-only entries table, and an idempotency table with a unique (user, key). A transfer locks the source account row (SELECT ... FOR UPDATE), checks the balance and limit, writes both entries and updates both balances in one transaction. Top-ups and withdrawals are rows with a status that a worker moves on as the provider and bank reply.",
+  "components": [
+   "API gateway with authentication and step-up for withdrawals",
+   "wallet service (accounts, transfers, limits)",
+   "PostgreSQL: accounts, ledger entries, idempotency keys (later partitioned by account id)",
+   "funding service: card provider top-ups and bank payout batches as state machines",
+   "reconciliation job comparing ledger, balances, provider and bank",
+   "outbox and queue for events and notifications",
+   "read replica or cache for history and balance reads"
+  ],
+  "mermaid": "flowchart LR\n  U[User app] --> GW[API gateway]\n  GW --> WS[Wallet service]\n  WS --> DB[(Accounts + ledger)]\n  WS --> IK[(Idempotency keys)]\n  WS --> FS[Funding service]\n  FS --> CP[Card provider]\n  FS --> BK[Bank batches]\n  REC[Reconciliation] --> DB\n  REC --> FS\n  WS --> OB[(Outbox)]\n  OB --> Q[[Queue]]\n  Q --> N[Notifications]"
+ }
+}
+```
 
 ## payment-links: Payment links
 ```json
@@ -122,7 +255,8 @@ Per prompt, the JSON block holds:
    "outbox and queue (Kafka or SQS) for status events",
    "webhook dispatcher with retries and a dead-letter queue"
   ],
-  "mermaid": "flowchart LR\n  M[Merchant] --> EDGE[Edge: WAF + rate limits]\n  C[Customer] --> EDGE\n  EDGE --> LS[Link service]\n  EDGE --> P[Pay page]\n  P --> LS\n  LS --> DB[(Links DB + replica)]\n  LS --> RC[(Redis cache)]\n  P --> PO[Payment orchestrator]\n  PO --> PAY[Payments API]\n  PO --> OB[(Outbox)]\n  OB --> Q[[Queue]]\n  Q --> WD[Webhook dispatcher]\n  WD --> M"
+  "mermaid": "flowchart LR\n  M[Merchant] --> EDGE[Edge: WAF + rate limits]\n  C[Customer] --> EDGE\n  EDGE --> LS[Link service]\n  EDGE --> P[Pay page]\n  P --> LS\n  LS --> DB[(Links DB + replica)]\n  LS --> RC[(Redis cache)]\n  P --> PO[Payment orchestrator]\n  PO --> PAY[Payments API]\n  PO --> OB[(Outbox)]\n  OB --> Q[[Queue]]\n  Q --> WD[Webhook dispatcher]\n  WD --> M",
+  "simple": "One link service and one PostgreSQL database: a links table with a unique random id; the pay page calls the payments API with an idempotency key and a timeout, and a status change writes a webhook job to a table that a worker sends with retries."
  },
  "kind": "online"
 }
@@ -236,7 +370,8 @@ Per prompt, the JSON block holds:
    "signing with per-merchant secrets from a secrets manager",
    "egress proxy that blocks internal ranges"
   ],
-  "mermaid": "flowchart LR\n  PS[Payment services] --> OB[(Outbox)]\n  OB --> K[[Kafka intake]]\n  K --> D[Dispatchers]\n  D --> MQ[[Per-merchant queues]]\n  MQ --> W[Delivery workers]\n  W --> EP[Egress proxy]\n  EP --> MW[Merchant endpoint]\n  W --> RT[[Retry topics]]\n  RT --> MQ\n  W --> DLQ[(Dead letters)]\n  W --> AT[(Attempts DB)]"
+  "mermaid": "flowchart LR\n  PS[Payment services] --> OB[(Outbox)]\n  OB --> K[[Kafka intake]]\n  K --> D[Dispatchers]\n  D --> MQ[[Per-merchant queues]]\n  MQ --> W[Delivery workers]\n  W --> EP[Egress proxy]\n  EP --> MW[Merchant endpoint]\n  W --> RT[[Retry topics]]\n  RT --> MQ\n  W --> DLQ[(Dead letters)]\n  W --> AT[(Attempts DB)]",
+  "simple": "Events written to a table in the same transaction as the payment change; a pool of workers polls pending deliveries, signs and sends them, and reschedules failures with backoff; attempts recorded in the same database."
  },
  "kind": "online"
 }
@@ -344,7 +479,8 @@ Per prompt, the JSON block holds:
    "audit log of bank detail changes",
    "returned payouts post a reversal to the ledger so the balance is restored"
   ],
-  "mermaid": "flowchart LR\n  SCH[Scheduler] --> PO[Payout service]\n  PO --> L[(Ledger)]\n  PO --> PDB[(Payouts)]\n  PO --> BF[Bank file generator]\n  BF --> BANK[Bank]\n  BANK --> REC[Reconciliation]\n  REC --> PDB\n  REC --> L\n  RISK[Risk holds] --> PO"
+  "mermaid": "flowchart LR\n  SCH[Scheduler] --> PO[Payout service]\n  PO --> L[(Ledger)]\n  PO --> PDB[(Payouts)]\n  PO --> BF[Bank file generator]\n  BF --> BANK[Bank]\n  BANK --> REC[Reconciliation]\n  REC --> PDB\n  REC --> L\n  RISK[Risk holds] --> PO",
+  "simple": "A daily job per merchant inside one service and one PostgreSQL database: compute the balance from ledger entries, insert a payout row with a unique (merchant, date) key, write the bank file, and mark rows sent; a second job applies the bank's replies."
  },
  "kind": "batch"
 }
@@ -452,7 +588,8 @@ Per prompt, the JSON block holds:
    "home-region routing per merchant",
    "note: DynamoDB global tables do not give conditional writes across regions, so each merchant's keys live in its home region"
   ],
-  "mermaid": "flowchart LR\n  M[Merchant] --> GW[API gateway]\n  GW --> PS[Payments service]\n  PS --> IS[(Idempotency store)]\n  PS --> PDB[(Payments DB)]\n  PS --> CN[Card network adapter]\n  CN --> NET[Card network]\n  REC[Status reconciler] --> CN"
+  "mermaid": "flowchart LR\n  M[Merchant] --> GW[API gateway]\n  GW --> PS[Payments service]\n  PS --> IS[(Idempotency store)]\n  PS --> PDB[(Payments DB)]\n  PS --> CN[Card network adapter]\n  CN --> NET[Card network]\n  REC[Status reconciler] --> CN",
+  "simple": "One payments service and one PostgreSQL database: insert (merchant, key, request hash) with a unique constraint before calling the card network, store the response on that row, and return it on retries; a mismatched hash gets a 422."
  },
  "kind": "online"
 }
@@ -553,7 +690,8 @@ Per prompt, the JSON block holds:
    "fail-open with local fallback limits",
    "429 responses with Retry-After"
   ],
-  "mermaid": "flowchart LR\n  C[Clients] --> LB[Load balancer]\n  LB --> API[API nodes + limiter middleware]\n  API --> R[(Redis cluster)]\n  API --> CFG[Limits config]"
+  "mermaid": "flowchart LR\n  C[Clients] --> LB[Load balancer]\n  LB --> API[API nodes + limiter middleware]\n  API --> R[(Redis cluster)]\n  API --> CFG[Limits config]",
+  "simple": "A token bucket per merchant and endpoint kept in a single Redis, checked by middleware in each API node with an atomic script, failing open with a local limit if Redis is unreachable."
  },
  "kind": "online"
 }
@@ -654,7 +792,8 @@ Per prompt, the JSON block holds:
    "decision log to a data warehouse",
    "chargeback feedback pipeline for retraining"
   ],
-  "mermaid": "flowchart LR\n  PAY[Payment flow] --> SC[Scoring service]\n  SC --> FS[(Feature store)]\n  SC --> RM[Rules + model]\n  PAY --> K[[Kafka]]\n  K --> FU[Feature updaters]\n  FU --> FS\n  SC --> DL[(Decision log)]\n  CB[Chargebacks] --> TR[Retraining]\n  TR --> RM"
+  "mermaid": "flowchart LR\n  PAY[Payment flow] --> SC[Scoring service]\n  SC --> FS[(Feature store)]\n  SC --> RM[Rules + model]\n  PAY --> K[[Kafka]]\n  K --> FU[Feature updaters]\n  FU --> FS\n  SC --> DL[(Decision log)]\n  CB[Chargebacks] --> TR[Retraining]\n  TR --> RM",
+  "simple": "A rules-only scoring service called synchronously with a 100ms timeout, reading velocity counters that a consumer of payment events keeps in Redis; a default decision when it times out."
  },
  "kind": "online"
 }
@@ -760,7 +899,8 @@ Per prompt, the JSON block holds:
    "exceptions queue and finance UI",
    "append-only audit log"
   ],
-  "mermaid": "flowchart LR\n  SRC[Scheme files] --> LZ[(Object storage)]\n  LZ --> PR[Parsers]\n  PR --> ST[(Staging)]\n  ST --> ME[Matching engine]\n  PDB[(Payments)] --> ME\n  ME --> EX[Exceptions queue]\n  EX --> UI[Finance UI]\n  ME --> AU[(Audit log)]"
+  "mermaid": "flowchart LR\n  SRC[Scheme files] --> LZ[(Object storage)]\n  LZ --> PR[Parsers]\n  PR --> ST[(Staging)]\n  ST --> ME[Matching engine]\n  PDB[(Payments)] --> ME\n  ME --> EX[Exceptions queue]\n  EX --> UI[Finance UI]\n  ME --> AU[(Audit log)]",
+  "simple": "A nightly job that loads each file once (checksum recorded), normalises rows into a staging table, matches them to payments by reference in SQL, and writes unmatched rows to an exceptions table for finance."
  },
  "kind": "batch"
 }
@@ -873,7 +1013,8 @@ Per prompt, the JSON block holds:
    "delivery status store and events",
    "dedupe store keyed by the caller's idempotency key; suppression list from bounces"
   ],
-  "mermaid": "flowchart LR\n  T[Teams] --> API[Notification API]\n  API --> DD[(Dedupe store)]\n  API --> PQ[[Priority queues]]\n  PQ --> W[Channel workers]\n  W --> PR[Preferences]\n  W --> TPL[(Templates)]\n  W --> P1[Provider A]\n  W --> P2[Provider B]\n  P1 --> RC[Receipts + bounces]\n  RC --> ST[(Status store)]\n  W --> ST"
+  "mermaid": "flowchart LR\n  T[Teams] --> API[Notification API]\n  API --> DD[(Dedupe store)]\n  API --> PQ[[Priority queues]]\n  PQ --> W[Channel workers]\n  W --> PR[Preferences]\n  W --> TPL[(Templates)]\n  W --> P1[Provider A]\n  W --> P2[Provider B]\n  P1 --> RC[Receipts + bounces]\n  RC --> ST[(Status store)]\n  W --> ST",
+  "simple": "One notification service with an API that stores each request with an idempotency key, two queues (urgent and bulk), and workers that check preferences, render a template and call one provider per channel with retries."
  },
  "kind": "online"
 }

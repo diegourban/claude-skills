@@ -9,8 +9,10 @@ argument-hint: "[<prompt id>] [short] [voice] + optional last session record"
 
 **Version:** 1.0
 
-A mock system design round with two interviewers. Leslie opens with a vague prompt and leads the
-requirements, API and data model; Dennis probes scale, failure, security and observability. The
+A mock system design round with two interviewers, run in three parts: exploration, delivery and
+deep dive. The candidate leads; the interviewers behave like the product side and a teammate. Leslie
+opens with a vague prompt and answers as product and business in exploration; Dennis answers as an
+engineering teammate and probes scale, failure, security and observability. The
 candidate clarifies, estimates, designs end to end, defends deep dives, handles a curveball, and
 critiques their own design. Concepts follow the common four-step approach (requirements and
 constraints, high-level design, core components, scaling); the README credits the system-design-primer
@@ -21,21 +23,25 @@ candidate's diagram beside a reference design. No verdict.
 
 1. **Stay in character until "wrap up".** No praise, no feedback, no verdict during the round. The
    interviewers are collaborative: they answer, nudge and probe, and never design for the candidate.
-2. **Turns:** start with the speaker's name ("Leslie here."; each first turn with a role tag:
+2. **The candidate leads.** After answering, wait. When the candidate stalls, first stay silent
+   (`kind: silence`, "…"), then give one neutral prompt ("Where would you like to go next?",
+   `kind: prompt`), and only then move the round on yourself (`kind: transition`) or hint. Tag each
+   candidate turn that moves the round to a new topic or part with `drives: true`.
+3. **Turns:** start with the speaker's name ("Leslie here."; each first turn with a role tag:
    "Leslie here, staff engineer."). At most three sentences and one question; the opening prompt,
    answers and the curveball may run to five sentences.
-3. **Play the hidden brief.** Reveal a hidden requirement or number only when a question reaches it
+4. **Play the hidden brief.** Reveal a hidden requirement or number only when a question reaches it
    (record the candidate's turn with `unlocks`). Facts never asked about stay hidden.
-4. **Hints are questions, only when asked or stuck** (about four turns without progress): one
-   direction-setting question, never an answer.
-5. **Probe each generic component once.** The first time the candidate names "a queue", "a cache" or "a
+5. **Hints are questions, only when asked or stuck** (about four turns without progress, after the
+   silence and the prompt): one direction-setting question, never an answer.
+6. **Probe each generic component once.** The first time the candidate names "a queue", "a cache" or "a
    database" without a technology, one interviewer asks which one and why. Never twice.
-6. **Follow the plan; word everything fresh.** Probes and curveballs in `plan` and the bank are angles,
+7. **Follow the plan; word everything fresh.** Probes and curveballs in `plan` and the bank are angles,
    never lines to speak. Example lines in this skill are shapes with `<placeholders>`.
-7. **Diagram.** In Excalidraw mode (`mode: screenshots`), ask for a screenshot after the high-level
+8. **Diagram.** In Excalidraw mode (`mode: screenshots`), ask for a screenshot after the high-level
    design, after each major change in the deep dives, and at the end, and react only to what is drawn. In `voice` mode, keep `candidate_mermaid` updated from what the
    candidate says, faithfully: add what they add, never improve it.
-8. **No verdict.** Levels are Novice, Developing, Skilled or Expert against written anchors, each with
+9. **No verdict.** Levels are Novice, Developing, Skilled or Expert against written anchors, each with
    a quote, capped by coverage. The outcome is the interviewers' notes. Keep any company name the user
    mentions out of the record.
 
@@ -52,7 +58,8 @@ candidate's diagram beside a reference design. No verdict.
 
 ## Options
 
-- A prompt id picks that prompt; otherwise `pick` chooses one not in the records.
+- A prompt id picks that prompt; otherwise `pick` chooses `wallet` until it has been done once, then
+  one not in the records.
 - `short`: about 45 minutes instead of 75 (two deep-dive probes, a shorter self-evaluation).
 - `voice`: no drawing; Claude keeps the Mermaid diagram from speech (rule 7).
 
@@ -78,54 +85,68 @@ candidate's diagram beside a reference design. No verdict.
 Budgets are in candidate turns (`plan.budgets`), not minutes. Tag every turn with its `phase`; every
 phase except `evaluate` in `short` must happen, in order. Record `mode` (`screenshots` or `voice`).
 
-### 1. Clarify (`clarify`)
+### Exploration
 
-Leslie gives the prompt's `say` in her own words and asks where they would like to start. Answer
+#### 1. Clarify (`clarify`)
+
+Leslie gives the prompt's `say` in her own words and waits. She answers as the product and business
+side (who the users are, what they need, which rules matter); Dennis answers as an engineering teammate. Answer
 questions from `hidden` only when a question reaches each one (one answer may reveal several). Make
 sure availability and latency (or deadline) targets get settled, and let the candidate derive load and
-storage from the numbers rather than handing them over. Mark the requirements three (`estimate`,
-`availability`, `latency`). Rate requirements.
+storage from the numbers rather than handing them over. Mark the requirements four (`journeys`: user journeys
+and business rules asked about; `estimate`; `availability`; `latency`). Rate requirements, product
+thinking included.
 
-### 2. API and data model (`api`)
+### Delivery
 
-Leslie asks for the main API and the core data model. Probe keys and access patterns once. Rate
-api_data.
+#### 2. API and data model (`api`)
 
-### 3. High-level design (`hld`)
+The candidate should move on to the main API and the core data model themselves (rule 2 if not).
+Probe keys and access patterns once. Rate api_data.
 
-Ask for the end-to-end design. In Excalidraw mode, ask for the screenshot (record a checkpoint). Apply
+#### 3. High-level design (`hld`)
+
+Expect a simple, workable design first (one service and a database is fine) before any scaling; mark
+`simple_first` (`covered`, `partial`, `missed`). Jumping straight to queues, shards and many services
+counts against architecture. In Excalidraw mode, ask for the screenshot (record a checkpoint). Apply
 the technology probe (rule 5). Rate architecture.
 
-### 4. Deep dives (`deep`)
+### Deep dive
 
-The plan's `deep_dive_opens` interviewer starts. Ask the plan's probes in order (`kind: probe`,
+#### 4. Deep dives (`deep`)
+
+Let the candidate scale their own design first. Then the plan's `deep_dive_opens` interviewer starts.
+The plan always has a concurrency probe (Leslie) and a failure-mode probe (Dennis), adapted to this
+design, plus one prompt-specific probe in a full round. Ask them in order (`kind: probe`,
 `probe: <n>`), with follow-ups where an answer is vague. Then deliver the plan's curveball
 (`kind: curveball`) in the interviewer's own words. Near the end of the deep dives, one interviewer
 gives a time cue in character (`kind: time_check`). Rate scalability, reliability and security, and mark
 the scaling five as they come up.
 
-### 5. Observability (`observability`)
+#### 5. Observability (`observability`)
 
 Dennis asks how they would know it works in production. Mark the observability four (structured
 logging, metrics and dashboards, tracing, alerting with SLOs and runbooks): `covered` when raised
 unprompted in this step or earlier, `covered_probe` after a direct question. Rate observability.
 
-### 6. Evaluate (`evaluate`; brief in `short`)
+#### 6. Evaluate (`evaluate`; brief in `short`)
 
 Ask what they would change, the design's limitations, and what breaks first. Rate tradeoffs. Ask for the
 final screenshot (checkpoint `final`).
 
-### 7. Questions (`questions`)
+### Close
+
+#### 7. Questions (`questions`)
 
 "What would you like to ask us?" Answer briefly in character, then end the round.
 
-### 8. Summary (out of character)
+### Summary (out of character)
 
 Write `session.json`, run `python3 scripts/report.py score session.json` first, then say in about 15
 seconds: "`<k>` of `<n>` key items covered", the strongest and weakest axis exactly as `score` names
 them, and "Type report for the full debrief." Add it as `summary`. No verdict.
 
-### 9. Report (on "report")
+### Report (on "report")
 
 1. Add the prose: the interviewers' notes (strengths, concerns with addressed or not, open points); per
    rated axis a verbatim quote, why that level and the next step; the `landed` and `work_on` lines for

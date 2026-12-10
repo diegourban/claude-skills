@@ -33,8 +33,8 @@ AXES = ["requirements", "api_data", "architecture", "scalability", "reliability"
         "observability", "tradeoffs", "communication"]
 LABELS = {"requirements": "Requirements", "api_data": "API and data", "architecture": "Architecture",
           "scalability": "Scalability", "reliability": "Reliability", "security": "Security",
-          "observability": "Observability", "tradeoffs": "Trade-offs", "communication": "Communication"}
-RADAR_LABELS = dict(LABELS, api_data="API/data")
+          "observability": "Observability", "tradeoffs": "Trade-offs", "communication": "Leadership and communication"}
+RADAR_LABELS = dict(LABELS, api_data="API/data", communication="Leadership")
 RADAR = [
     ["170,140", "170,110", "170,80", "170,50"],
     ["189,147", "209,124", "228,101", "247,78"],
@@ -48,7 +48,15 @@ RADAR = [
 ]
 OBSERVABILITY = ["logging", "metrics", "tracing", "alerting"]
 SCALING = ["vertical-horizontal", "caching", "load-balancing", "replication", "partitioning"]
-REQS = ["estimate", "availability", "latency"]  # back-of-envelope numbers; availability and latency or deadline targets
+REQS = ["journeys", "estimate", "availability", "latency"]  # user journeys and business rules; numbers; targets
+# The three parts the round is run in (exploration, delivery, deep dive), over the finer phases.
+PARTS = {"exploration": ["clarify"], "delivery": ["api", "hld"], "deep_dive": ["deep", "observability", "evaluate"],
+         "close": ["questions"]}
+PRIORITY = ["wallet"]  # picked first until done once
+GENERAL_PROBES = {
+    "concurrency": "two requests touching the same <core entity> at the same moment: what happens, and what stops it going wrong",
+    "failure": "the <most critical dependency> fails halfway through the main flow: what state is left behind, and how it recovers",
+}
 PHASES = ["clarify", "api", "hld", "deep", "observability", "evaluate", "questions"]
 CURVEBALLS = {
     "online": ["a full outage of one region or availability zone", "ten times the usual traffic on a peak sales day",
@@ -115,6 +123,9 @@ def validate(p):
 
 def pick(done=(), seed=None):
     ids = sorted(bank())
+    for pid in PRIORITY:
+        if pid in ids and pid not in done:
+            return pid
     pool = [i for i in ids if i not in done] or ids
     return random.Random(seed).choice(pool)
 
@@ -126,14 +137,14 @@ def plan(pid, short=False, seed=None):
     p = bank().get(pid) or sys.exit(f"unknown prompt {pid!r}")
     first = rng.choice(["Leslie", "Dennis"])
     second = "Dennis" if first == "Leslie" else "Leslie"
-    a, b = list(p["probes"][first]), list(p["probes"][second])
-    rng.shuffle(a)
-    rng.shuffle(b)
-    n = 2 if short else 3
-    probes = []
-    while len(probes) < n and (a or b):  # alternate interviewers, starting with the one who opens
-        src, who = (a, first) if len(probes) % 2 == 0 and a else ((b, second) if b else (a, first))
-        probes.append({"n": len(probes) + 1, "by": who, "angle": src.pop()})
+    # Every round probes concurrency (Leslie) and failure modes (Dennis); full rounds add one prompt-specific probe.
+    picked = [{"by": "Leslie", "topic": "concurrency", "angle": GENERAL_PROBES["concurrency"]},
+              {"by": "Dennis", "topic": "failure", "angle": GENERAL_PROBES["failure"]}]
+    picked.sort(key=lambda q: q["by"] != first)
+    if not short:
+        who = rng.choice(["Leslie", "Dennis"])
+        picked.append({"by": who, "topic": "prompt", "angle": rng.choice(p["probes"][who])})
+    probes = [dict(q, n=i) for i, q in enumerate(picked, 1)]
     curveball = rng.choice(CURVEBALLS[p.get("kind", "online")] + p.get("curveballs", []))
     length = "short" if short else "full"
     return {"seed": seed, "prompt": pid, "length": length, "deep_dive_opens": first, "probes": probes,
@@ -253,6 +264,15 @@ def score(s):
     if points(reqs.values()) < 2:
         cap("requirements", "D", "estimates, availability and latency targets mostly unsettled")
 
+    led = sum(1 for t in turns if t.get("speaker") == "candidate" and t.get("drives"))
+    pushed = sum(1 for t in turns if t.get("kind") == "transition")
+    if led + pushed and pushed * 2 > led + pushed:
+        cap("communication", "D", "the interviewers moved the round on more often than you did")
+    if s.get("simple_first") not in (None, "covered", "partial", "missed"):
+        raise SystemExit("simple_first must be covered, partial or missed")
+    if s.get("simple_first", "missed") != "covered":
+        cap("architecture", "D", "no simple, workable design before scaling")
+
     shown = [k for k in AXES if levels[k] != "n/o"]
     flat = len(shown) > 1 and len({levels[k] for k in shown}) == 1
     landed = min(shown, key=lambda k: (-idx(levels[k]), AXES.index(k))) if shown else None
@@ -266,6 +286,7 @@ def score(s):
         "hidden": {"revealed": revealed, "total": len(hidden_ids)},
         "must_cover": must, "key_covered": sum(must[i] == "covered" for i in key_items), "key_total": len(key_items),
         "observability": obs, "scaling": scal, "technology": tech, "requirements_checklist": reqs,
+        "leadership": {"you": led, "interviewers": pushed}, "simple_first": s.get("simple_first", "missed"),
         "hints": sum(1 for t in turns if t.get("kind") == "hint"),
         "candidate_points": " ".join(RADAR[i][idx(levels[k])] for i, k in enumerate(AXES) if levels[k] != "n/o"),
         "not_shown": [k for k in AXES if levels[k] == "n/o"],
@@ -291,6 +312,8 @@ def record(s, out):
         f"date: {s['date']} | prompt: {out['prompt']} | length: {s.get('plan', {}).get('length', 'full')} | "
         f"hints: {out['hints']} | mode: {s.get('mode', '-')}",
         "levels: " + " ".join(f"{k}={out['levels'][k]}" for k in AXES),
+        f"led transitions: {out['leadership']['you']}/{out['leadership']['you'] + out['leadership']['interviewers']} | "
+        f"simple first: {out['simple_first']}",
         f"coverage: hidden={len(out['hidden']['revealed'])}/{out['hidden']['total']} key={out['key_covered']}/{out['key_total']} "
         f"observability={obs_n:g}/4 scaling={scal_n:g}/5 requirements-checklist={points(out['requirements_checklist'].values()):g}/3",
         f"focus: {focus}",
@@ -311,6 +334,8 @@ def check(s):
     unlocked, asked_hint, stalled = set(), False, 0
     generic_seen, probed = set(), set()
     probes_done, curveball_done, phases, time_checked = set(), False, [], False
+    silenced = prompted = False
+    interviewer_moves = 0
     for n, t in enumerate(turns, 1):
         sp, text, kind = t.get("speaker"), t.get("text", ""), t.get("kind", "question")
         ph = t.get("phase")
@@ -322,11 +347,22 @@ def check(s):
             unlocked |= set(as_list(t.get("unlocks")))
             asked_hint = asked_hint or bool(HINT_REQUEST.search(text))
             stalled = 0 if t.get("progress", True) else stalled + 1
+            if t.get("progress", True):
+                silenced = prompted = False
             generic_seen |= set(t.get("generic", []))
             continue
         if sp not in ("Leslie", "Dennis"):
             fails.append(f"turn {n}: unknown speaker {sp!r}")
             continue
+        if kind == "silence":  # a deliberate pause: the candidate should lead
+            silenced = True
+            continue
+        if kind == "prompt":
+            prompted = True
+        if kind == "transition":
+            interviewer_moves += 1
+            if not (silenced and prompted):
+                fails.append(f"turn {n}: the interviewer moved the round on before a silence and a neutral prompt")
         if sp not in first_turn:
             first_turn[sp] = n
             if not re.match(re.escape(sp) + r" here, [^.?]{3,40}\.", text):
@@ -343,8 +379,8 @@ def check(s):
             if h not in unlocked:
                 fails.append(f"turn {n}: reveals {h!r} before a question reached it")
         if kind == "hint":
-            if not (asked_hint or stalled >= STALL_TURNS):
-                fails.append(f"turn {n}: hint without a request or {STALL_TURNS} turns without progress")
+            if not (asked_hint or (stalled >= STALL_TURNS and silenced and prompted)):
+                fails.append(f"turn {n}: hint without a request, or before {STALL_TURNS} stalled turns, a silence and a prompt")
             asked_hint, stalled = False, 0
         if kind == "tech_probe":
             c = t.get("component")
@@ -478,6 +514,9 @@ def build(s):
                            f"{out['key_covered']} of {out['key_total']} key items covered"),
         "HIDDEN_ROWS": hidden, "MUST_ROWS": must, "OBSERVABILITY": e(obs), "SCALING": e(scal), "TECH_ROWS": tech,
         "REQS": e(", ".join(f"{k}: {label[v]}" for k, v in out["requirements_checklist"].items())),
+        "LEADERSHIP": e(f"you moved the round on {out['leadership']['you']} times, the interviewers "
+                        f"{out['leadership']['interviewers']} times; simple design first: {label[out['simple_first']]}"),
+        "SIMPLE": e(p["reference"].get("simple", "-")),
         "CANDIDATE_POINTS": out["candidate_points"],
         "STRONGEST": "even profile" if out["flat"] else LABELS.get(out["strongest"], "-"),
         "WEAKEST": "none stands out" if out["flat"] else LABELS.get(out["weakest"], "-"),
@@ -508,14 +547,17 @@ def build(s):
 
 def selftest():
     b = bank()
-    assert len(b) == 8, sorted(b)
-    assert pick(done=sorted(b)[:7], seed=1) == sorted(b)[7]
+    assert len(b) == 9 and "wallet" in b, sorted(b)
+    assert pick(seed=1) == "wallet"  # the priority prompt comes first
+    others = [i for i in sorted(b) if i != "wallet"]
+    assert pick(done=["wallet"] + others[:7], seed=1) == others[7]
+    assert all(b[i]["reference"].get("simple") for i in b)
     plans = [plan("webhook-delivery", seed=n) for n in range(6)]
     assert len({json.dumps([q["angle"] for q in pl["probes"]]) for pl in plans}) > 1
     for pl in plans:
         assert len(pl["probes"]) == 3 and pl["probes"][0]["by"] == pl["deep_dive_opens"]
-        assert [q["by"] for q in pl["probes"]][:2] in (["Leslie", "Dennis"], ["Dennis", "Leslie"])
-    assert len(plan("webhook-delivery", short=True, seed=1)["probes"]) == 2
+        assert {q["topic"] for q in pl["probes"]} == {"concurrency", "failure", "prompt"}
+    assert {q["topic"] for q in plan("webhook-delivery", short=True, seed=1)["probes"]} == {"concurrency", "failure"}
     pid = "idempotent-payments-api"
     pl = plan(pid, seed=2)
     p = b[pid]
@@ -524,7 +566,7 @@ def selftest():
         {"speaker": "Leslie", "kind": "intro", "phase": "clarify", "text": "Leslie here, staff engineer. Design a payments API with safe retries. Where would you like to start?"},
         {"speaker": "candidate", "phase": "clarify", "text": "what load are we talking about basically basically basically", "unlocks": ["volume"]},
         {"speaker": "Dennis", "kind": "answer", "phase": "clarify", "reveals": "volume", "text": "Dennis here, platform team. About 4,000 a second at peak."},
-        {"speaker": "candidate", "phase": "api", "text": "POST payments with an Idempotency-Key header"},
+        {"speaker": "candidate", "phase": "api", "drives": True, "text": "POST payments with an Idempotency-Key header"},
         {"speaker": "candidate", "phase": "hld", "text": "a service and a queue in front of the card network", "generic": ["queue"]},
         {"speaker": "Dennis", "kind": "tech_probe", "component": "queue", "phase": "hld", "text": "Dennis here. Which queue would you pick there?"},
         {"speaker": "candidate", "phase": "hld", "text": "SQS because we do not need ordering"},
@@ -536,7 +578,7 @@ def selftest():
               {"speaker": "Dennis", "kind": "time_check", "phase": "deep", "text": "Dennis here. We have about fifteen minutes left. Shall we look at operations?"},
               {"speaker": "candidate", "phase": "observability", "text": "structured logs with request ids and alerts on SLO burn"},
               {"speaker": "Dennis", "kind": "question", "phase": "evaluate", "text": "Dennis here. What would you change first?"},
-              {"speaker": "candidate", "phase": "evaluate", "text": "the multi-region story is weak"},
+              {"speaker": "candidate", "phase": "evaluate", "drives": True, "text": "the multi-region story is weak"},
               {"speaker": "Leslie", "kind": "question", "phase": "questions", "text": "Leslie here. What would you like to ask us?"}]
     s = {
         "date": "2026-12-09", "prompt": pid, "plan": pl, "company": "Acme Pay",
@@ -550,7 +592,8 @@ def selftest():
         "scaling": {"vertical-horizontal": "covered", "caching": "missed", "load-balancing": "covered", "replication": "covered_probe"},
         "technology": [{"component": "queue", "choice": "SQS", "status": "named_reason"},
                        {"component": "database", "choice": "PostgreSQL", "status": "named"}],
-        "mode": "screenshots", "requirements_checklist": {"estimate": "covered", "availability": "covered", "latency": "partial"},
+        "mode": "screenshots", "simple_first": "covered",
+        "requirements_checklist": {"journeys": "covered", "estimate": "covered", "availability": "covered", "latency": "partial"},
         "checkpoints": [{"phase": "hld", "what": "boxes"}, {"phase": "final", "what": "boxes plus store"}],
         "candidate_mermaid": "flowchart LR\n  A[API] --> Q[[SQS]]", "notes": {"strengths": ["clear key scoping"], "concerns": [{"concern": "multi-region", "addressed": False}]},
         "prose": {k: {"quote": "a unique constraint on merchant and key", "why": "w", "next": "n"} for k in AXES},
@@ -597,6 +640,19 @@ def selftest():
     assert all(pl_["curveball"] in CURVEBALLS["batch"] + b["reconciliation"].get("curveballs", [])
                for pl_ in [plan("reconciliation", seed=n) for n in range(10)])
     assert score(dict(s, must_cover={keys[0]: "partial"}))["must_cover"][keys[0]] == "partial"
+    # Leadership: the interviewers wait; silence, then a neutral prompt, before moving the round or hinting.
+    stall = [{"speaker": "candidate", "phase": "deep", "text": "hmm", "progress": False}] * 4
+    pushy = dict(s, transcript=s["transcript"] + [{"speaker": "Leslie", "kind": "transition", "phase": "observability", "text": "Leslie here. Let's talk operations?"}])
+    assert any("before a silence and a neutral prompt" in f for f in check(pushy))
+    patient = dict(s, transcript=s["transcript"] + stall + [
+        {"speaker": "Dennis", "kind": "silence", "phase": "deep", "text": "..."},
+        {"speaker": "Dennis", "kind": "prompt", "phase": "deep", "text": "Dennis here. Where would you like to go next?"},
+        {"speaker": "Dennis", "kind": "hint", "phase": "deep", "text": "Dennis here. What happens when the store is slow?"}])
+    assert not any("hint without" in f or "neutral prompt" in f for f in check(patient))
+    led_by_them = score(dict(s, transcript=[dict(t, drives=False) for t in s["transcript"]] + [
+        {"speaker": "Leslie", "kind": "transition", "phase": "deep", "text": "x"}]))
+    assert idx(led_by_them["levels"]["communication"]) <= idx("D") and led_by_them["leadership"]["interviewers"] == 1
+    assert idx(score(dict(s, simple_first="missed"))["levels"]["architecture"]) <= idx("D")
     assert any("key items covered" in x for x in check(dict(s, summary="Strongest: x. Weakest: y.")))
     low = score(dict(s, technology=[{"component": "q", "status": "generic"}, {"component": "db", "status": "named"},
                                     {"component": "c", "status": "named_reason"}]))

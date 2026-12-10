@@ -17,21 +17,21 @@ the radar and the record are computed by `scripts/report.py`, whose selftest pin
 | security | Security | Authentication, authorisation, data protection, abuse and attack paths |
 | observability | Observability | Structured logging, metrics and dashboards, tracing, alerting with SLOs and runbooks |
 | tradeoffs | Trade-offs | Named technologies with reasons, alternatives weighed, honest limitations and improvements |
-| communication | Communication | Structure, thinking aloud, working with the interviewers, time; rated once from the whole round |
+| communication | Leadership and communication | Leading the round, narrating the design, validating choices with the interviewers, time; rated once from the whole round |
 
 ## Level anchors
 
 | Axis | Novice | Developing | Skilled | Expert |
 |---|---|---|---|---|
-| requirements | Starts drawing with no questions | Asks about features only | Separates functional and non-functional, scopes in and out, estimates the load | Turns the numbers into design drivers and revisits them when the design changes |
+| requirements | Starts drawing with no questions | Asks about features only | User journeys and business rules, functional and non-functional, scope, estimated load | Product-centric: turns journeys and numbers into design drivers and revisits them |
 | api_data | No API or schema | Lists endpoints or tables loosely | Concrete requests, responses and schema with keys | Designs for evolution, idempotency and access patterns |
-| architecture | Disconnected boxes | A plausible flow with gaps | A complete end-to-end flow that meets the requirements | Simplest design that works, with clear boundaries and ownership |
+| architecture | Disconnected boxes, or complexity first | A plausible flow with gaps | A simple workable design first, then a complete end-to-end flow | Grows the simple design step by step, with clear boundaries and ownership |
 | scalability | "Add more servers" | Names techniques without fit | Applies the right techniques to the actual bottleneck | Quantifies limits and plans the next order of magnitude |
 | reliability | Ignores failure | Mentions retries | Handles failure, consistency and duplicates explicitly | Designs for partial failure and proves correctness under races |
 | security | None | Authentication only | Threats specific to this system and their mitigations | Defence in depth, least privilege, abuse cases |
 | observability | None | Logs or metrics only | Logging, metrics, tracing and alerting tied to the system's SLOs | Also runbooks and how on-call would find each failure fast |
 | tradeoffs | "A database", "a cache" | Names technologies without reasons | Named choices with reasons and the alternative given up | Revisits own choices, names limitations and what to change first |
-| communication | Silent or chaotic | Thinks aloud, loses structure or time | Structured, checks in, uses the interviewers' input | Drives the session, summarises, adapts to hints and curveballs |
+| communication | Waits to be led, or monologues | Narrates, but the interviewers move the round on | Leads each part, narrates decisions, checks choices with the interviewers ("does this fit what you need?") | Drives the whole session, summarises, turns hints and curveballs into collaboration |
 
 ## Coverage and the caps
 
@@ -43,8 +43,9 @@ without retries) or `missed`. Three fixed checklists come from the round's own e
 
 - **Observability four:** `logging`, `metrics`, `tracing`, `alerting` (with SLOs and runbooks).
 - **Scaling five:** `vertical-horizontal`, `caching`, `load-balancing`, `replication`, `partitioning`.
-- **Requirements three:** `estimate` (back-of-envelope load and storage derived by the candidate),
-  `availability` and `latency` (targets or deadlines settled in the requirements phase).
+- **Requirements four:** `journeys` (user journeys and business rules asked about), `estimate`
+  (back-of-envelope load and storage derived by the candidate), `availability` and `latency` (targets or
+  deadlines settled in exploration).
 
 Caps (applied after rating; `covered_probe` and `partial` count half):
 
@@ -56,6 +57,9 @@ Caps (applied after rating; `covered_probe` and `partial` count half):
 - **scalability:** also at most Developing with fewer than three of the scaling five.
 - **tradeoffs:** at most Developing when fewer than half the components in the technology table are
   named with a reason.
+- **architecture:** at most Developing without a simple workable design first (`simple_first`).
+- **communication:** at most Developing when the interviewers moved the round on (`transition`) more
+  often than the candidate did (`drives`).
 
 ## Contributions that show two axes
 

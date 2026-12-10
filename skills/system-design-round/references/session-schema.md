@@ -10,7 +10,8 @@ the script derives caps, levels, picks, the radar and the record.
   "prompt": "webhook-delivery",
   "plan": {"length": "full", "deep_dive_opens": "Dennis", "probes": [{"n": 1, "by": "Dennis", "angle": "..."}], "curveball": "..."},
   "mode": "screenshots",
-  "requirements_checklist": {"estimate": "covered", "availability": "covered", "latency": "covered_probe"},
+  "simple_first": "covered",
+  "requirements_checklist": {"journeys": "covered", "estimate": "covered", "availability": "covered", "latency": "covered_probe"},
   "company": "optional: the company the user named, only so check keeps it out of the record",
   "setup": "System design round ready: about 75 minutes, Excalidraw with screenshots. ...",
   "summary": "3 of 4 key items covered. Strongest: reliability. Weakest: observability. Type report ...",
@@ -58,5 +59,7 @@ Fields:
   `evaluate`, `questions`). Candidate turns carry `unlocks` (hidden ids their question reached),
   `generic` (components named without a technology) and `progress: false` when stuck. Interviewer turns
   carry `kind` (`intro`, `question`, `answer`, `hint`, `tech_probe` with `component`, `probe` with
-  `probe: <n>`, `curveball`, `time_check`) and `reveals` (a hidden id or a list of them).
+  `probe: <n>`, `curveball`, `time_check`, `silence`, `prompt`, `transition`) and `reveals` (a hidden id
+  or a list of them). Candidate turns that move the round to a new topic or part carry `drives: true`.
+- `simple_first`: `covered`, `partial` or `missed`: whether a simple workable design came before scaling.
 - Never put contact details or the company name in the focus points or the record.
