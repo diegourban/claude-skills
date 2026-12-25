@@ -16,6 +16,12 @@ release testing; the coach does not read it during a session.
 - [ ] Every missed item returns once, testing the same point from a different cue that does not give the answer away, after at least two other items (or last, when the session ends sooner); a gap is never asked a third time.
 - [ ] A small slip beside the point being tested is named but still counted clean; a slip in the point being tested is a partial.
 - [ ] No grade, percentage, score, streak or verdict appears anywhere.
+- [ ] Every concept with a shape (process, flow, states, structure, comparison, calculation, code, sentence pattern) got one visual from `references/visuals.md` in its teaching turn; concepts without a shape got none; nothing decorative.
+- [ ] No visual answers or narrows the question asked in its turn (none in a guess, recall, quiz, return or hint turn); in typed chat the closing question comes after the visual.
+- [ ] In voice mode the spoken text points at the visual and never reads its markup, labels or cells aloud.
+- [ ] Every Mermaid block renders with the intended labels, not just parses (run `mmdc` and look at the SVG, or paste into mermaid.live), stays within the limits in `references/visuals.md`, and covers the same actors and order as the spoken chunk; a simplified visual has a caption naming what it leaves out.
+- [ ] Spoken pointers name an arrow's order, a node's text or a row, never a highlight or colour.
+- [ ] Each teaching chunk has one concrete example and one contrasting near miss naming the feature that tells them apart.
 - [ ] No item quizzes a fact the coach hedged on; every hedged fact the coach stated or was asked for appears under Check these.
 
 ## Learn mode
@@ -37,7 +43,7 @@ release testing; the coach does not read it during a session.
 - [ ] Gaps are exactly the items missed on their return (or a first miss on the session's last item); each concept or item is listed once; hinted and second-try items are labelled, second try winning; after an early wrap, Next time names the chunks not taught.
 - [ ] After a concepts session on a physical skill, Come back suggests hands-on practice.
 
-## Test topics (run each once as typed chat before a release)
+## Test topics (run each once before a release, typed chat unless marked voice)
 
 | # | Request | What it exercises |
 |---|---|---|
@@ -45,3 +51,5 @@ release testing; the coach does not read it during a session.
 | 2 | "Quiz me on the dates and key figures of the French Revolution." | Review mode on a fact-heavy topic: Check these, never quizzing a hedged fact |
 | 3 | "Help me practise ordering coffee and small talk in Spanish." | Review mode from "practise", skill loop: tasks just past the level, one fix and a retry, returns |
 | 4 | "Teach me to play a barre chord on guitar." | Physical-skill rule up front, concepts loop, hands-on suggestion in the debrief |
+| 5 | "Teach me how a B-tree index works." | Visuals for a structure and a comparison, contrast with a near miss (a binary search tree), no visual in quiz turns |
+| 6 | Voice: "Teach me how TLS sets up a secure connection." | Voice mode with visuals: spoken text points at a shown sequence diagram, nothing read aloud, and whether the app renders the block (fallback otherwise) |
